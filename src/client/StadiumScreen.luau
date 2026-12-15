@@ -18,6 +18,7 @@ local RunService = game:GetService("RunService")
 
 local Stadiums = require(ReplicatedStorage.Shared.Stadiums)
 local Kit = require(script.Parent.Kit)
+local Responsive = require(script.Parent.Responsive)
 local StadiumBuilder = require(script.Parent.StadiumBuilder)
 local T, F, make = Kit.Theme, Kit.Fonts, Kit.make
 
@@ -34,6 +35,9 @@ export type Screen = {
 
 local TIER_NAMES = { [0] = "FREE", [1] = "LOW TIER", [2] = "MID TIER", [3] = "HIGH TIER" }
 local IS_STUDIO = RunService:IsStudio()
+-- Button heights: taller on touch screens so they're easy to hit.
+local BUTTON_H = if Responsive.touch then 52 else 48
+local SMALL_BUTTON_H = if Responsive.touch then 44 else 38
 
 local function rgb(t: { number }?): Color3
 	return if t then Color3.fromRGB(t[1], t[2], t[3]) else T.text
@@ -55,13 +59,16 @@ function StadiumScreen.build(gui: ScreenGui, remotes: Instance, onOpenChanged: (
 	local snapCamera = false
 	local prices: { [number]: number | string } = {}
 
-	-- Lobby button (top right while the lobby is up) ---------------------------
+	-- Lobby button (right side while the lobby is up) ------------------------------
+	-- On its own scaled layer, under the level bar and the two lobby chips
+	-- (Progression/Controller.luau), so it never sits on top of them.
+	local buttonLayer = make("Frame", { Name = "StadiumButton", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = gui })
+	Responsive.fit(buttonLayer)
 	local lobbyButton = Kit.button("🏟  MY STADIUM", "primary")
 	lobbyButton.AnchorPoint = Vector2.new(1, 0)
-	lobbyButton.Position = UDim2.new(1, -24, 0, 24)
-	lobbyButton.Size = UDim2.fromOffset(210, 52)
+	lobbyButton.Size = UDim2.fromOffset(210, BUTTON_H)
 	lobbyButton.Visible = false
-	lobbyButton.Parent = gui
+	lobbyButton.Parent = buttonLayer
 
 	-- Screen ---------------------------------------------------------------------
 	local root = make("CanvasGroup", {
@@ -71,6 +78,7 @@ function StadiumScreen.build(gui: ScreenGui, remotes: Instance, onOpenChanged: (
 		Visible = false,
 		Parent = gui,
 	})
+	Responsive.fit(root)
 
 	local header = make("Frame", {
 		Position = UDim2.fromOffset(28, 24),
@@ -95,7 +103,7 @@ function StadiumScreen.build(gui: ScreenGui, remotes: Instance, onOpenChanged: (
 		Parent = root,
 	})
 	Kit.pad(14).Parent = panel
-	local tabs = make("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1, Parent = panel }, { Kit.list(Enum.FillDirection.Horizontal, 8) })
+	local tabs = make("Frame", { Size = UDim2.new(1, 0, 0, SMALL_BUTTON_H), BackgroundTransparency = 1, Parent = panel }, { Kit.list(Enum.FillDirection.Horizontal, 8) })
 	local tabStadiums = Kit.button("STADIUMS", "primary")
 	tabStadiums.Size = UDim2.new(0.5, -4, 1, 0)
 	tabStadiums.Parent = tabs
@@ -104,8 +112,8 @@ function StadiumScreen.build(gui: ScreenGui, remotes: Instance, onOpenChanged: (
 	tabCustom.LayoutOrder = 2
 	tabCustom.Parent = tabs
 	local content = make("ScrollingFrame", {
-		Position = UDim2.fromOffset(0, 52),
-		Size = UDim2.new(1, 0, 1, -52),
+		Position = UDim2.fromOffset(0, SMALL_BUTTON_H + 12),
+		Size = UDim2.new(1, 0, 1, -(SMALL_BUTTON_H + 12)),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 4,
@@ -119,15 +127,15 @@ function StadiumScreen.build(gui: ScreenGui, remotes: Instance, onOpenChanged: (
 	local bar = make("Frame", {
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 24, 1, -24),
-		Size = UDim2.new(1, -440, 0, 48),
+		Size = UDim2.new(1, -440, 0, BUTTON_H),
 		BackgroundTransparency = 1,
 		Parent = root,
 	}, { Kit.list(Enum.FillDirection.Horizontal, 10) })
 	local back = Kit.button("←  LOBBY", "dark")
-	back.Size = UDim2.fromOffset(130, 48)
+	back.Size = UDim2.fromOffset(130, BUTTON_H)
 	back.Parent = bar
 	local camButton = Kit.button("WIDE VIEW", "dark")
-	camButton.Size = UDim2.fromOffset(150, 48)
+	camButton.Size = UDim2.fromOffset(150, BUTTON_H)
 	camButton.LayoutOrder = 2
 	camButton.Parent = bar
 	local visits = make("ScrollingFrame", {
@@ -154,6 +162,29 @@ function StadiumScreen.build(gui: ScreenGui, remotes: Instance, onOpenChanged: (
 		Parent = root,
 	})
 	Kit.corner(14).Parent = toast
+
+	-- Fit the screen: keep clear of Roblox's top bar, and on phones use a
+	-- smaller title and a narrower panel that runs the full height.
+	Responsive.watch(function()
+		local compact = Responsive.compact
+		local below = math.max(Responsive.topbar, 58) -- first free y under Roblox's top bar row
+		local right = 24 + Responsive.topbarRight
+		local panelWidth = if compact then 330 else 380
+		header.Position = UDim2.fromOffset(28, below + 4)
+		title.TextSize = if compact then 34 else 46
+		title.Size = UDim2.new(1, 0, 0, if compact then 40 else 52)
+		subtitle.TextSize = if compact then 15 else 18
+		-- the panel can start in the top bar row: Roblox's buttons are on the left
+		local panelTop = if compact then 10 else 24
+		panel.Position = UDim2.new(1, -right, 0, panelTop)
+		panel.Size = UDim2.new(0, panelWidth, 1, -(panelTop + (if compact then 10 else 96)))
+		bar.Position = UDim2.new(0, 24, 1, if compact then -12 else -24)
+		bar.Size = UDim2.new(1, -(panelWidth + 24 + right + 16), 0, BUTTON_H)
+		toast.Position = UDim2.new(0.5, 0, 0, below + 8)
+		-- lobby button: under the level bar and the event and playtime chips
+		local chip = if Responsive.touch then 44 else 34
+		lobbyButton.Position = UDim2.new(1, -24, 0, below + 8 + 2 * (chip + 8))
+	end)
 	local toastToken = 0
 	local function notice(text: string)
 		toastToken += 1
@@ -218,7 +249,7 @@ function StadiumScreen.build(gui: ScreenGui, remotes: Instance, onOpenChanged: (
 		local b = Kit.button(label, style :: any)
 		b.AnchorPoint = Vector2.new(0, 1)
 		b.Position = UDim2.fromScale(0, 1)
-		b.Size = UDim2.new(1, 0, 0, 38)
+		b.Size = UDim2.new(1, 0, 0, SMALL_BUTTON_H)
 		b.TextSize = 15
 		b.Parent = card
 		if action then
@@ -242,7 +273,7 @@ function StadiumScreen.build(gui: ScreenGui, remotes: Instance, onOpenChanged: (
 		Kit.text({ Text = `{CUSTOM_LABELS[key]}  ·  {choices[current].name}`, FontFace = F.heading, TextSize = 13, TextColor3 = T.muted, Size = UDim2.new(1, 0, 0, 16), Parent = box })
 		local grid = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 2, Parent = box }, {
 			make("UIGridLayout", {
-				CellSize = if choices[1].rgb then UDim2.fromOffset(40, 40) else UDim2.fromOffset(108, 34),
+				CellSize = if choices[1].rgb then UDim2.fromOffset(SMALL_BUTTON_H, SMALL_BUTTON_H) else UDim2.fromOffset(108, SMALL_BUTTON_H - 4),
 				CellPadding = UDim2.fromOffset(8, 8),
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
@@ -318,7 +349,7 @@ function StadiumScreen.build(gui: ScreenGui, remotes: Instance, onOpenChanged: (
 		end
 		if shown and not shown.isMine then
 			local home = Kit.button("🏠  HOME", "primary")
-			home.Size = UDim2.fromOffset(110, 40)
+			home.Size = UDim2.fromOffset(110, SMALL_BUTTON_H)
 			home.Parent = visits
 			home.Activated:Connect(function()
 				Request:FireServer("home")
@@ -328,7 +359,7 @@ function StadiumScreen.build(gui: ScreenGui, remotes: Instance, onOpenChanged: (
 			local isShown = shown ~= nil and shown.ownerId == other.userId
 			local b = Kit.button(`VISIT {string.upper(other.name)}`, if isShown then "primary" else "ghost")
 			b.AutomaticSize = Enum.AutomaticSize.X
-			b.Size = UDim2.fromOffset(0, 40)
+			b.Size = UDim2.fromOffset(0, SMALL_BUTTON_H)
 			b.TextSize = 14
 			b.LayoutOrder = i + 1
 			Kit.pad(0, 14).Parent = b
