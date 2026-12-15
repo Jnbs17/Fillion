@@ -19,7 +19,7 @@ local Settings = {
 	XP = {
 		ROUND_PLAYED = 25, -- finishing any round
 		PER_CORRECT = 10, -- each right answer...
-		PER_TIER = 4, -- ...plus this much per trophy tier (World Cup = +28)
+		PER_TIER = 4, -- ...plus this much per trophy tier (World Crown = +28)
 		ROUND_WIN = 50, -- topping the table online or in ranked
 		DAILY_7 = 75, -- finishing today's Daily 7
 		VIP_BONUS = 0.10, -- VIP pass: +10% XP

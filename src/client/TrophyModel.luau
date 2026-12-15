@@ -6,8 +6,8 @@
 	The rarer the trophy, the grander it gets:
 	  * bigger, on a taller plinth
 	  * duller metal -> polished, then glowing trim
-	  * a glow (Championship up), a slow turntable (Premier League up),
-	    sparkles (Europa League up), and for the World Cup tier a beam of
+	  * a glow (Second Tier up), a slow turntable (Top Flight up),
+	    sparkles (Continental Shield up), and for the World Crown tier a beam of
 	    light from the sky
 
 	TrophyModel.build(tier, count, cf) returns the model standing on `cf`,

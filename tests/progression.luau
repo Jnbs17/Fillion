@@ -76,9 +76,9 @@ for _, c in four do
 end
 check("ratings roughly balance", math.abs(sum) <= 2, tostring(sum))
 check("solo ranked changes nothing", Ranked.changes({ 1000 }, { 50 })[1] == 0)
-check("1000 is League One", Ranked.division(1000).name == "League One")
+check("1000 is Regional Shield", Ranked.division(1000).name == "Regional Shield")
 check("0 is Sunday League", Ranked.division(0).name == "Sunday League")
-check("2000 is World Cup", Ranked.division(2000).name == "World Cup")
+check("2000 is World Crown", Ranked.division(2000).name == "World Crown")
 
 -- Calendar --------------------------------------------------------------------------
 local MON_14_DEC_2026 = 1797206400 -- 2026-12-14 00:00:00 UTC

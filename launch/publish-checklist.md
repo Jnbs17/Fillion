@@ -16,7 +16,7 @@ You need:
 
 - [ ] **1. Get the latest code into Studio.** Open the place, start Rojo and connect it (README, *Getting it into Roblox Studio*). Check that the Output shows no red errors when you press Play.
 - [ ] **2. Play a full round of each mode**: solo, online with 2 test players (*Test → Clients and Servers → 2 Players → Start*), a party and a duel. Fix anything broken before players see it.
-- [ ] **3. Read "Before you go public: the trophy names" at the bottom of this page** and decide what to do about it.
+- [ ] **3. Check the trophy names.** The trophies, Ranked divisions and weekly events now use original names (see the bottom of this page). Make sure nothing you add later goes back to real competition names.
 
 ## Part 2: Publish the game (private at first) (10 min)
 
@@ -108,13 +108,23 @@ Do this for **each row**:
 
 ---
 
-## Before you go public: the trophy names
+## The trophy names (done)
 
-The trophy tiers in the game are called **League Two, League One, Championship, Premier League, Europa League, Champions League and World Cup** (trophies in `src/shared/Config.luau`, and the same names for the Ranked divisions in `src/shared/Progression/Ranked.luau`), and one weekly event is **World Cup Week** (`src/shared/Progression/Calendar.luau`). These are trademarks of the EFL, the Premier League, UEFA and FIFA. Roblox's rules don't allow using other people's trademarks without permission, and these organisations do enforce them. The trophy *drawings* are original, which helps, but the names are the bigger risk, and the stadium PR already avoided real club names for the same reason.
+The trophy tiers and Ranked divisions used to be called League Two … World Cup, and one weekly event was World Cup Week. Those names are trademarks of the EFL, the Premier League, UEFA and FIFA, so they've been renamed to original names:
 
-My suggestion is to rename them before launch to something original that still shows the ladder, for example **County Cup → Regional Shield → Second Tier → Top Flight → Continental Shield → Continental Cup → World Crown** (Ranked can keep *Sunday League* as its bottom division, since that's a generic phrase), and rename *World Cup Week* to *International Week*. The launch art already avoids these names, so nothing here needs redoing. Tell me if you want it and I'll make the change in a separate pull request.
+| Points | Trophy / Ranked division |
+| --- | --- |
+| 10 | County Cup |
+| 15 | Regional Shield |
+| 25 | Second Tier |
+| 35 | Top Flight |
+| 50 | Continental Shield |
+| 65 | Continental Cup |
+| 80 | World Crown |
 
-Real players' names as *answers* are fine. They're facts, and the game doesn't use their photos or likeness.
+Ranked still starts at *Sunday League*, which is a generic phrase. The events are now *International Week* and *Top Scorer Week*, and their limited titles are *International Hero* and *Top Scorer*. Saved data didn't change, so nobody loses progress.
+
+Clues that mention real competitions as facts ("Name a World Cup winner", "Name a Ballon d'Or winner") are fine: they state facts and don't use the names as the game's own branding. Real players' names as answers are fine for the same reason. The game doesn't use their photos or likeness.
 
 ## Price notes
 

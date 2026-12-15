@@ -11,13 +11,13 @@ Roblox football trivia game. Name players who fit each clue across 7-question ro
 
   | Trophy | Points |
   | --- | --- |
-  | League Two (most common) | 10 |
-  | League One | 15 |
-  | Championship | 25 |
-  | Premier League | 35 |
-  | Europa League | 50 |
-  | Champions League | 65 |
-  | World Cup (rarest) | 80 |
+  | County Cup (most common) | 10 |
+  | Regional Shield | 15 |
+  | Second Tier | 25 |
+  | Top Flight | 35 |
+  | Continental Shield | 50 |
+  | Continental Cup | 65 |
+  | World Crown (rarest) | 80 |
 
   How niche an answer is comes from the player's fame in the list (1 = household name, 5 = deep cut), how obscure they are next to the other right answers to that clue, and online, whether other players gave the same answer. See `src/server/Game/Rarity.luau`. The trophies are original drawings, not the real ones.
 - After every clue a **leaderboard** shows the points so far this round.
@@ -33,7 +33,7 @@ All the timings and rules live in [`src/shared/Config.luau`](src/shared/Config.l
 
 Every trophy you win (solo or online) is **saved** and goes on show in **your own stadium**. Press **MY STADIUM** in the lobby.
 
-- Your trophies stand on a stage on the pitch, rarest in the middle. **The rarer the trophy, the grander it is:** bigger, on a taller plinth, shinier metal, then glowing trim, a slow turntable (Premier League up), sparkles (Europa League up) and, for the World Cup tier, a beam of light from the sky. Trophies you haven't won yet show as a glass outline.
+- Your trophies stand on a stage on the pitch, rarest in the middle. **The rarer the trophy, the grander it is:** bigger, on a taller plinth, shinier metal, then glowing trim, a slow turntable (Top Flight up), sparkles (Continental Shield up) and, for the World Crown tier, a beam of light from the sky. Trophies you haven't won yet show as a glass outline.
 - **Stadiums** (all original designs with made-up names):
 
   | Stadium | Tier | Feels like | Suggested price |
@@ -76,9 +76,9 @@ Everything here is saved between visits (see *Saving progress* below). Numbers l
 - **Playtime rewards.** The more minutes you play today, the more you unlock: coins, Golden Answers, hints, backgrounds, Snowfall, fonts and titles (13 steps, from 5 minutes to 3 hours, in `Playtime.luau`). Only active minutes count (you answered or pressed something in the last 3 minutes), they're saved, and they reset at midnight UTC. The lobby shows how long until the next one.
 - **Leaving reminder.** Roblox doesn't let any game stop a player closing it or show anything after they quit. The usual way out is the Roblox menu, so when a player opens it we show a Roblox notification ("2 more min of play unlocks Snowfall") and a "So close!" banner in the game.
 - **Daily challenges.** Three small goals a day ("Get 10 answers right"), paid out automatically.
-- **Themed weekly events.** One runs every week (World Cup Week, Derby Day, Golden Boot Week, Around the World, Legends Week, Positions Week). Its clue types come up more often, XP is boosted, and finishing 10 rounds that week wins a **limited title**. Edit them in `Calendar.luau`.
+- **Themed weekly events.** One runs every week (International Week, Derby Day, Top Scorer Week, Around the World, Legends Week, Positions Week). Its clue types come up more often, XP is boosted, and finishing 10 rounds that week wins a **limited title**. Edit them in `Calendar.luau`.
 - **Leaderboards.** This week's points, today's Daily 7 and ranked rating, each **global** or **friends**. Weekly boards reset Monday 00:00 UTC.
-- **Ranked.** Opens at level 5. Online rounds where your rating moves (Elo, like chess), with divisions named after the trophy tiers, from Sunday League to World Cup. No hints or skips. Leaving a round early costs rating. Off in private servers. Ratings ease halfway back to 1000 each season.
+- **Ranked.** Opens at level 5. Online rounds where your rating moves (Elo, like chess), with divisions named after the trophy tiers, from Sunday League to World Crown. No hints or skips. Leaving a round early costs rating. Off in private servers. Ratings ease halfway back to 1000 each season.
 - **Season pass.** 8-week seasons with 30 tiers. All XP counts. Every tier has a free reward; the premium track (bought with Robux) adds more, including exclusive cosmetics.
 - **Cosmetics.** Titles, kits (your name colour in matches), celebrations (when you win), answer effects (when you lock in), trophy cabinet skins, backgrounds (the stadium's colour grade), weather (snow, leaves, confetti falling over the screen) and fonts (every screen). Equip them in the Hub's **Locker**.
 - **Helpers.** A **hint** (position, nation and first letter of a right answer; solo and online), a **skip** (a new clue; solo only) and a **Golden Answer** (locks in the rarest right answer for you, so a big trophy; solo and online), each once per round. Never in Ranked or the Daily 7.

@@ -18,13 +18,13 @@ export type Division = { name: string, min: number, color: string }
 
 Ranked.DIVISIONS = {
 	{ name = "Sunday League", min = 0, color = "#8C96AA" },
-	{ name = "League Two", min = 900, color = "#C48458" },
-	{ name = "League One", min = 1000, color = "#B0BAC8" },
-	{ name = "Championship", min = 1100, color = "#78C8FF" },
-	{ name = "Premier League", min = 1200, color = "#BE78FF" },
-	{ name = "Europa League", min = 1325, color = "#FF963C" },
-	{ name = "Champions League", min = 1450, color = "#96D2FF" },
-	{ name = "World Cup", min = 1600, color = "#FFCD46" },
+	{ name = "County Cup", min = 900, color = "#C48458" },
+	{ name = "Regional Shield", min = 1000, color = "#B0BAC8" },
+	{ name = "Second Tier", min = 1100, color = "#78C8FF" },
+	{ name = "Top Flight", min = 1200, color = "#BE78FF" },
+	{ name = "Continental Shield", min = 1325, color = "#FF963C" },
+	{ name = "Continental Cup", min = 1450, color = "#96D2FF" },
+	{ name = "World Crown", min = 1600, color = "#FFCD46" },
 } :: { Division }
 
 function Ranked.division(rating: number): (Division, number)
