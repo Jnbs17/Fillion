@@ -111,7 +111,7 @@ for kind, id in Catalog.DEFAULTS do
 end
 for _, item in Catalog.items do
 	local ways = 0
-	for _, key in { "free", "level", "coins", "productId", "vip", "event", "season", "playtime" } do
+	for _, key in { "free", "level", "coins", "productId", "vip", "event", "season", "playtime", "invites" } do
 		if (item :: any)[key] ~= nil then
 			ways += 1
 		end

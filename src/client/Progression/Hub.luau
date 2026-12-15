@@ -242,6 +242,8 @@ local function howToGet(item: Catalog.Item): string
 		return "Season pass reward"
 	elseif item.playtime then
 		return "Playtime reward"
+	elseif item.invites then
+		return `Invite {item.invites} friend{if item.invites == 1 then "" else "s"}`
 	end
 	return ""
 end

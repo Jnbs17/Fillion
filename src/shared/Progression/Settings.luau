@@ -38,12 +38,12 @@ local Settings = {
 	STREAK_HINT_EVERY = 7, -- a free hint every 7 days of streak
 
 	-- Helpers: a hint and a skip, each at most once per round.
-	-- Never allowed in Ranked or the Daily 7, so those stay fair.
+	-- Never allowed in Ranked, the Daily 7 or duels, so those stay fair.
 	HELPERS = {
-		hint = { name = "Hint", modes = { solo = true, online = true }, coins = 60 },
+		hint = { name = "Hint", modes = { solo = true, online = true, party = true }, coins = 60 },
 		skip = { name = "Skip", modes = { solo = true }, coins = 80 }, -- swaps your clue, so solo only
 		-- Golden Answer: locks in the rarest right answer for you (one use each)
-		rarest = { name = "Golden Answer", modes = { solo = true, online = true }, coins = 250 },
+		rarest = { name = "Golden Answer", modes = { solo = true, online = true, party = true }, coins = 250 },
 	} :: { [string]: Helper },
 	STARTING_TOKENS = { hint = 3, skip = 2, rarest = 1 },
 

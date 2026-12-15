@@ -438,6 +438,28 @@ local function applyRanked(results: { Match.RoundResult })
 end
 
 -- Match hooks ---------------------------------------------------------------------------
+-- Extra XP from other systems (Social: playing with a friend). 0.1 = +10%.
+local xpBonus: (Player, Types.Mode) -> number = function()
+	return 0
+end
+function Service.setXpBonus(fn: (Player, Types.Mode) -> number)
+	xpBonus = fn
+end
+
+-- Give rewards from other systems (Social: invites, the tutorial) and save.
+function Service.give(player: Player, rewards: { SeasonPass.Reward }): boolean
+	local profile = Profiles.get(player)
+	if not profile then
+		return false
+	end
+	for _, reward in rewards do
+		grantReward(player, profile.data, reward)
+	end
+	Profiles.touch(player)
+	push(player)
+	return true
+end
+
 local function onRoundStart(kind: Types.Mode, players: { Player })
 	if kind ~= "daily" then
 		return
@@ -497,7 +519,7 @@ local function onRoundEnd(kind: Types.Mode, results: { Match.RoundResult })
 		elseif kind == "solo" then
 			data.stats.soloBest = math.max(data.stats.soloBest, r.score)
 		end
-		local multiplier = event.xp * (if Passes.has(player, "vip") then 1 + Settings.XP.VIP_BONUS else 1)
+		local multiplier = event.xp * (if Passes.has(player, "vip") then 1 + Settings.XP.VIP_BONUS else 1) * (1 + xpBonus(player, kind))
 		xp = math.floor(xp * multiplier)
 		addCoins(player, data, coins, true)
 
@@ -624,8 +646,9 @@ local function useHelper(player: Player, helper: string): (boolean, string)
 		return false, "Join a round first"
 	end
 	if not rule.modes[match.kind] then
-		return false, if match.kind == "ranked" or match.kind == "daily"
-			then `No {string.lower(rule.name)}s in {if match.kind == "ranked" then "Ranked" else "the Daily 7"}: it's a fair fight!`
+		local fairName = if match.kind == "ranked" then "Ranked" elseif match.kind == "daily" then "the Daily 7" elseif match.kind == "duel" then "duels" else nil
+		return false, if fairName
+			then `No {string.lower(rule.name)}s in {fairName}: it's a fair fight!`
 			else `{rule.name}s only work in solo`
 	end
 	local profile = Profiles.get(player)

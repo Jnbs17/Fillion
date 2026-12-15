@@ -54,9 +54,11 @@ Responsive.init(gui)
 local lobby = Lobby.build(gui)
 local hud = Hud.build(gui)
 
--- Levels, streaks, the Hub, shop, helpers and cosmetics (Progression/Controller.luau)
+-- Levels, streaks, the Hub, shop, helpers and cosmetics (Progression/Controller.luau),
+-- then the tutorial, parties, duels and invites (Social/Controller.luau)
 task.spawn(function()
-	require(script.Parent.Progression.Controller).start({ gui = gui, lobbyRoot = lobby.root, hudRoot = hud.root })
+	local progression = require(script.Parent.Progression.Controller).start({ gui = gui, lobbyRoot = lobby.root, hudRoot = hud.root })
+	require(script.Parent.Social.Controller).start({ gui = gui, lobbyRoot = lobby.root, toast = progression.toast })
 end)
 
 local state: Types.State = { phase = "lobby", round = 0, question = 0, questionsPerRound = Config.QUESTIONS_PER_ROUND, rows = {} }

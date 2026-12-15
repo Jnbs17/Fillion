@@ -41,7 +41,14 @@ local MODE_LABEL: { [string]: string } = {
 	online = "ONLINE",
 	ranked = "RANKED",
 	daily = "DAILY 7",
+	party = "PARTY",
+	duel = "DUEL",
 }
+
+-- Played against other people (shows ranks and waiting counts).
+local function versusMode(mode: string?): boolean
+	return mode == "online" or mode == "ranked" or mode == "party" or mode == "duel"
+end
 
 -- A kit colour from progression ("#C8FF2E"), or nil if missing or bad.
 local function kitColor(row: Types.TableRow): Color3?
@@ -576,12 +583,11 @@ function Hud.build(parent: Instance): Hud
 			local textColor = if row.isWinner then T.ink else T.text
 			if row.look and not row.isWinner then
 				-- level badge (VIPs get gold), top left in solo, under the rank online
-				local versusMode = s.mode == "online" or s.mode == "ranked"
-				Kit.text({ Text = `Lv{row.look.level}`, FontFace = F.heading, TextSize = 11, TextColor3 = if row.look.vip then T.gold else T.muted, Position = UDim2.fromOffset(10, if versusMode then 24 else 8), Size = UDim2.fromOffset(40, 14), Parent = cardFrame })
+				Kit.text({ Text = `Lv{row.look.level}`, FontFace = F.heading, TextSize = 11, TextColor3 = if row.look.vip then T.gold else T.muted, Position = UDim2.fromOffset(10, if versusMode(s.mode) then 24 else 8), Size = UDim2.fromOffset(40, 14), Parent = cardFrame })
 			end
 			Kit.text({ Text = row.name, FontFace = F.bodyBold, TextSize = 15, TextColor3 = if row.isWinner then textColor else (kitColor(row) or textColor), TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Position = UDim2.fromOffset(6, avatarSize + 14), Size = UDim2.new(1, -12, 0, 18), Parent = cardFrame })
 			Kit.text({ Text = `{row.score} pts`, FontFace = F.heading, TextSize = 14, TextColor3 = if row.isWinner then T.ink else T.lime, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, avatarSize + 32), Size = UDim2.new(1, 0, 0, 18), Parent = cardFrame })
-			if s.mode == "online" or s.mode == "ranked" then
+			if versusMode(s.mode) then
 				Kit.text({ Text = `#{rank}`, FontFace = F.heading, TextSize = 13, TextColor3 = if row.isWinner then T.ink else T.muted, Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(30, 16), Parent = cardFrame })
 				if row.wins > 0 then
 					Kit.text({ Text = `🏆{row.wins}`, TextSize = 13, TextColor3 = textColor, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 8), Size = UDim2.fromOffset(40, 16), Parent = cardFrame })
@@ -738,7 +744,11 @@ function Hud.build(parent: Instance): Hud
 
 		if s.phase == "waiting" then
 			local needed = s.needed or 1
-			showOverlay(MODE_LABEL[s.mode or "online"] or "ONLINE", "Waiting for players", `Need {needed} more player{if needed == 1 then "" else "s"} to kick off. Invite a friend, or warm up in solo.`, false, true)
+			if s.mode == "party" then
+				showOverlay("PARTY", "Waiting for your party", `Need {needed} more player{if needed == 1 then "" else "s"} to kick off. Party members can hop in from PARTY in the lobby.`, false, true)
+			else
+				showOverlay(MODE_LABEL[s.mode or "online"] or "ONLINE", "Waiting for players", `Need {needed} more player{if needed == 1 then "" else "s"} to kick off. Invite a friend, or warm up in solo.`, false, true)
+			end
 		elseif s.phase == "roundEnd" then
 			if newPhase then
 				Kit.clear(podium)
@@ -765,8 +775,13 @@ function Hud.build(parent: Instance): Hud
 				end
 			else
 				local winners = s.winners or {}
-				local title = if #winners == 0 then "No winner this time" elseif #winners == 1 then `{winners[1]} wins the round!` else "Shared win!"
-				showOverlay("FULL TIME", title, if #winners > 0 then "+1 win to the top of the table. Next round starts soon." else "Nobody scored. Next round starts soon.", true, false)
+				if s.mode == "duel" then
+					local title = if #winners == 0 then "No winner this time" elseif #winners == 1 then `{winners[1]} wins the duel!` else "It's a draw!"
+					showOverlay("DUEL OVER", title, "Back to the lobby in a moment. Fancy a rematch? Challenge them again from DUEL.", true, false)
+				else
+					local title = if #winners == 0 then "No winner this time" elseif #winners == 1 then `{winners[1]} wins the round!` else "Shared win!"
+					showOverlay("FULL TIME", title, if #winners > 0 then "+1 win to the top of the table. Next round starts soon." else "Nobody scored. Next round starts soon.", true, false)
+				end
 				if newPhase then
 					-- podium order: 2nd, 1st, 3rd
 					local order = { 2, 1, 3 }

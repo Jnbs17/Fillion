@@ -5,7 +5,7 @@
 ]]
 
 export type Phase = "lobby" | "waiting" | "countdown" | "question" | "reveal" | "standings" | "roundEnd"
-export type Mode = "solo" | "online" | "ranked" | "daily"
+export type Mode = "solo" | "online" | "ranked" | "daily" | "party" | "duel"
 
 -- How a player looks in a match (from progression): level, title, kit colour.
 export type Look = {
