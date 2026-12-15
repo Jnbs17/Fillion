@@ -1,0 +1,4 @@
+# Tools for this project. With Rokit installed, run `rokit install` in this
+# folder and you get the exact Rojo version below.
+[tools]
+rojo = "rojo-rbx/rojo@7.7.1"
