@@ -35,6 +35,13 @@ local Config = {
 
 	MAX_ANSWER_LENGTH = 40, -- longest answer the server will read
 
+	-- Autocorrect: a misspelt answer ("aubamayang") shows "Did you mean...?"
+	-- and only counts once the player presses Confirm. A surname shared by
+	-- several players ("Silva") shows a choice. Suggestions come from the whole
+	-- player list, so they never give away whether an answer is right.
+	MAX_SUGGESTIONS = 4, -- most names offered at once
+	CONFIRM_EXACT = false, -- true: ask to confirm even correctly spelt names
+
 	-- Name of the folder that holds the RemoteEvents (made by the server).
 	REMOTES_FOLDER = "FillionRemotes",
 }

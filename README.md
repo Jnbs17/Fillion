@@ -23,7 +23,8 @@ Roblox football trivia game. Name players who fit each clue across 7-question ro
 - After every clue a **leaderboard** shows the points so far this round.
 - **Online:** whoever is top of the table after clue 7 gets **1 win** (ties all get one). Online rounds start when 2 people are in.
 - **Solo:** same clues, just you. Your best round score is kept for the session.
-- Answers forgive capital letters, accents (`mbappe` is fine), spaces, a typo or two, and surnames only (`Haaland`).
+- Answers forgive capital letters, accents (`mbappe` is fine), spaces and surnames only (`Haaland`).
+- **Autocorrect:** misspell a name (`viegil van dilk`) and you get *"Did you mean Virgil van Dijk?"*. Your answer only counts once you press **Confirm**. A surname several players share (`Silva`) shows a choice. Suggestions come from the whole player list, so they never give away whether an answer is right. Settings: `MAX_SUGGESTIONS` and `CONFIRM_EXACT` in `Config.luau`.
 
 All the timings and rules live in [`src/shared/Config.luau`](src/shared/Config.luau).
 
@@ -101,6 +102,7 @@ src/client/                 StarterPlayerScripts.Client
     Kit.luau                colours, fonts, buttons, animations, sounds
     Lobby.luau              the title screen
     Hud.luau                clue card, player strip, countdown, podium
+    Suggest.luau            the autocorrect "Did you mean…?" card
     Cabinet.luau            the trophy cabinet reveal after each clue
     Trophy.luau             draws the seven trophies (grander each tier)
     Standings.luau          the leaderboard after each clue

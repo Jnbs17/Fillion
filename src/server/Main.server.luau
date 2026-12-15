@@ -149,6 +149,18 @@ Net.Submit.OnServerEvent:Connect(function(player: Player, text: unknown)
 	m:submit(player, text)
 end)
 
+-- Confirm an autocorrect suggestion: `choice` must be a small whole number.
+Net.Confirm.OnServerEvent:Connect(function(player: Player, choice: unknown)
+	if typeof(choice) ~= "number" or choice ~= math.floor(choice) or choice < 1 or choice > Config.MAX_SUGGESTIONS then
+		return
+	end
+	local m = matchOf[player]
+	if not m or not Net.allow(player, "confirm", 4, 2) then
+		return
+	end
+	m:confirm(player, choice)
+end)
+
 Players.PlayerAdded:Connect(function(player)
 	setupStats(player)
 	Net.State:FireClient(player, lobbyState())
