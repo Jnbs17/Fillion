@@ -21,6 +21,7 @@ local QuestionBank = require(script.Parent.Game.QuestionBank)
 local Match = require(script.Parent.Game.Match)
 local Progression = require(script.Parent.Progression.Service)
 local Calendar = require(ReplicatedStorage.Shared.Progression.Calendar)
+local StadiumService = require(script.Parent.StadiumService)
 local PlayerPrefs = require(script.Parent.PlayerPrefs)
 local Social = require(script.Parent.Social.Service)
 
@@ -109,6 +110,9 @@ local hooks: Match.Hooks = {
 		end
 		Social.pushAll()
 	end,
+	onTrophy = function(player, tier)
+		StadiumService.addTrophy(player, tier)
+	end,
 }
 
 Progression.start({
@@ -117,9 +121,9 @@ Progression.start({
 	end,
 })
 
--- Personal stadiums plug in here once both features are merged:
--- local StadiumBridge = require(script.Parent.Progression.StadiumBridge)
--- StadiumBridge.register({ visit = StadiumService.visit, hasStadium = StadiumService.hasStadium })
+-- Personal stadiums plug into progression (Visit buttons on the leaderboards)
+local StadiumBridge = require(script.Parent.Progression.StadiumBridge)
+StadiumBridge.register({ visit = StadiumService.visit, hasStadium = StadiumService.hasStadium })
 
 local function leave(player: Player)
 	local current = matchOf[player]

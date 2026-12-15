@@ -249,6 +249,50 @@ for seed = 1, 200 do
 	end
 end
 
+-- stadiums and saved profiles ------------------------------------------------
+local Stadiums = require("../src/shared/Stadiums")
+local ProfileSchema = require("../src/shared/ProfileSchema")
+
+check("4 stadiums", #Stadiums.LIST == 4)
+check("free stadium is tier 0", (Stadiums.byId(Stadiums.FREE) :: any).tier == 0)
+for i, s in Stadiums.LIST do
+	check("stadium tiers in order: " .. s.id, s.tier == i - 1)
+	check("paid stadium has a price: " .. s.id, s.tier == 0 or s.suggestedPrice > 0)
+end
+check("best tier, nothing owned", Stadiums.bestTier({}) == 0)
+check("best tier, mid owned", Stadiums.bestTier({ foundry = true }) == 2)
+check("best tier ignores junk", Stadiums.bestTier({ nonsense = true }) == 0)
+check("option ok", Stadiums.optionAllowed("seats", 1, 0))
+check("option locked", not Stadiums.optionAllowed("pitch", 5, 2))
+check("option unlocked", Stadiums.optionAllowed("pitch", 5, 3))
+check("option out of range", not Stadiums.optionAllowed("seats", 99, 3))
+check("option not whole", not Stadiums.optionAllowed("seats", 1.5, 3))
+check("option bad key", not Stadiums.optionAllowed("roof", 1, 3))
+check("option bad value type", not Stadiums.optionAllowed("seats", "1", 3))
+local cleaned = Stadiums.cleanCustom({ seats = 8, accent = 7, pitch = 2, lights = "x" }, 0)
+check("clean custom drops locked", cleaned.seats == 1 and cleaned.accent == 1)
+check("clean custom keeps allowed", cleaned.pitch == 2 and cleaned.lights == 1)
+
+local fresh = ProfileSchema.clean(nil) :: any
+check("new profile", fresh ~= nil and fresh.stadium == "rec" and #fresh.trophies == 7 and fresh.trophies[7] == 0)
+local fromJunk = ProfileSchema.clean({
+	version = 1,
+	trophies = { 3, -2, 1.7, "x", 0 / 0, 5, 1e99 },
+	stadium = "wembley",
+	owned = { "crown", "crown", "rec", "fake", 7 },
+	custom = { seats = 2, pitch = 99 },
+}) :: any
+check("trophies cleaned", fromJunk.trophies[1] == 3 and fromJunk.trophies[2] == 0 and fromJunk.trophies[3] == 1 and fromJunk.trophies[4] == 0 and fromJunk.trophies[5] == 0 and fromJunk.trophies[6] == 5 and fromJunk.trophies[7] == ProfileSchema.MAX_TROPHIES)
+check("unknown stadium -> free", fromJunk.stadium == "rec")
+check("owned de-duplicated, free and junk dropped", #fromJunk.owned == 1 and fromJunk.owned[1] == "crown")
+check("custom cleaned", fromJunk.custom.seats == 2 and fromJunk.custom.pitch == 1)
+check("newer save is not touched", ProfileSchema.clean({ version = ProfileSchema.VERSION + 1 }) == nil)
+local copy = ProfileSchema.serialise(fromJunk)
+copy.trophies[1] = 999
+check("serialise copies", fromJunk.trophies[1] == 3)
+local roundTrip = ProfileSchema.clean(ProfileSchema.serialise(fromJunk)) :: any
+check("round trip", roundTrip.trophies[6] == 5 and roundTrip.owned[1] == "crown" and roundTrip.custom.seats == 2)
+
 print(("\n%d passed, %d failed"):format(passed, failed))
 print(("%d players, %d clubs and %d nations big enough for questions"):format(#players, #bank.clubs, #bank.nations))
 if failed > 0 then
