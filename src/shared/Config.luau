@@ -64,7 +64,9 @@ local Config = {
 	-- real whistle recording: in Studio open Toolbox > Audio, search "whistle",
 	-- pick one you're allowed to use (Roblox's own uploads are), right-click >
 	-- Copy Asset ID, and paste it here as "rbxassetid://123456".
-	WHISTLE_SOUND_ID = "",
+	-- Referee Whistle, Exterior, Single Blast, from Pro Sound Effects (Roblox's
+	-- licensed sound library, free to use in Roblox games).
+	WHISTLE_SOUND_ID = "rbxassetid://9118113825",
 
 	-- Fanfare when someone buys something with Robux. Leave as "" for the
 	-- built-in one (coin clink, rising run and a sparkle, made from a Roblox
