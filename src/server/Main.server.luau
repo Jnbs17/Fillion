@@ -182,6 +182,7 @@ Net.Request.OnServerEvent:Connect(function(player: Player, action: unknown)
 	if not handler or not Net.allow(player, "request", 3, 1) then
 		return
 	end
+	Progression.active(player)
 	handler(player)
 end)
 
@@ -200,6 +201,7 @@ Net.Submit.OnServerEvent:Connect(function(player: Player, text: unknown)
 	if (utf8.len(text) or math.huge) > Config.MAX_ANSWER_LENGTH then
 		return
 	end
+	Progression.active(player)
 	m:submit(player, text)
 end)
 

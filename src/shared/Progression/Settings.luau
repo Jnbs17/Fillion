@@ -42,8 +42,15 @@ local Settings = {
 	HELPERS = {
 		hint = { name = "Hint", modes = { solo = true, online = true }, coins = 60 },
 		skip = { name = "Skip", modes = { solo = true }, coins = 80 }, -- swaps your clue, so solo only
+		-- Golden Answer: locks in the rarest right answer for you (one use each)
+		rarest = { name = "Golden Answer", modes = { solo = true, online = true }, coins = 250 },
 	} :: { [string]: Helper },
-	STARTING_TOKENS = { hint = 3, skip = 2 },
+	STARTING_TOKENS = { hint = 3, skip = 2, rarest = 1 },
+
+	-- Playtime rewards count active minutes played today (see Playtime.luau).
+	-- "Active" means you answered or pressed something in the last 3 minutes,
+	-- so standing still earns nothing.
+	PLAYTIME_ACTIVE_WINDOW = 180,
 
 	-- Ranked ----------------------------------------------------------------
 	RANKED = {
@@ -74,6 +81,7 @@ local Settings = {
 		coins_large = { id = 0, name = "Vault of coins", coins = 5000, robux = 349 },
 		hints_pack = { id = 0, name = "5 hints", hints = 5, robux = 25 },
 		skips_pack = { id = 0, name = "5 skips", skips = 5, robux = 25 },
+		golden_pack = { id = 0, name = "3 Golden Answers", rarest = 3, robux = 59 },
 		season_premium = { id = 0, name = "Season pass (premium)", premium = true, robux = 399 },
 	} :: { [string]: Product },
 
@@ -107,6 +115,7 @@ export type Product = {
 	coins: number?,
 	hints: number?,
 	skips: number?,
+	rarest: number?,
 	premium: boolean?,
 }
 

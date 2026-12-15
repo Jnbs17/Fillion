@@ -28,6 +28,7 @@ local Calendar = require(Shared.Progression.Calendar)
 local Ranked = require(Shared.Progression.Ranked)
 local Challenges = require(Shared.Progression.Challenges)
 local SeasonPass = require(Shared.Progression.SeasonPass)
+local Playtime = require(Shared.Progression.Playtime)
 
 local Net = require(script.Parent.Parent.Net)
 local Match = require(script.Parent.Parent.Game.Match)
@@ -71,6 +72,9 @@ local notify = Service.notify
 -- New day / week / season: reset the parts that run on a clock.
 local function refresh(data: Data, now: number)
 	local today = Calendar.day(now)
+	if data.playtime.day ~= today then
+		data.playtime = { day = today, seconds = 0, reached = 0 }
+	end
 	if data.daily.challengeDay ~= today then
 		data.daily.challengeDay = today
 		data.daily.progress = {}
@@ -97,6 +101,21 @@ local function refresh(data: Data, now: number)
 		data.ranked.games = 0
 		data.ranked.wins = 0
 	end
+end
+
+-- A reward in words: "100 coins", "Snowfall".
+local function rewardWords(r: SeasonPass.Reward): string
+	if r.kind == "coins" then
+		return `{r.amount} coins`
+	elseif r.kind == "hints" then
+		return `{r.amount} hint{if r.amount == 1 then "" else "s"}`
+	elseif r.kind == "skips" then
+		return `{r.amount} skip{if r.amount == 1 then "" else "s"}`
+	elseif r.kind == "rarest" then
+		return `{r.amount} Golden Answer{if r.amount == 1 then "" else "s"}`
+	end
+	local item = Catalog.get(r.id or "")
+	return if item then item.name else "a reward"
 end
 
 local function currentStreak(data: Data, today: number): number
@@ -140,7 +159,17 @@ local function snapshot(player: Player, profile: Profiles.Profile): PTypes.Snaps
 		xpInto = into,
 		xpNeeded = needed,
 		coins = data.coins,
-		tokens = { hint = data.tokens.hint, skip = data.tokens.skip },
+		tokens = { hint = data.tokens.hint, skip = data.tokens.skip, rarest = data.tokens.rarest },
+		playtime = (function()
+			local nextMilestone = Playtime.MILESTONES[data.playtime.reached + 1]
+			return {
+				seconds = data.playtime.seconds,
+				reached = data.playtime.reached,
+				total = #Playtime.MILESTONES,
+				nextMinutes = if nextMilestone then nextMilestone.minutes else nil,
+				nextReward = if nextMilestone then rewardWords(nextMilestone.reward) else nil,
+			}
+		end)(),
 		streak = currentStreak(data, today),
 		bestStreak = data.daily.best,
 		dailyDone = data.daily.lastDay == today or data.daily.startedDay == today,
@@ -279,6 +308,8 @@ local function grantReward(player: Player, data: Data, reward: SeasonPass.Reward
 		data.tokens.hint += reward.amount or 0
 	elseif reward.kind == "skips" then
 		data.tokens.skip += reward.amount or 0
+	elseif reward.kind == "rarest" then
+		data.tokens.rarest += reward.amount or 0
 	elseif reward.kind == "item" and reward.id then
 		grantItem(player, data, reward.id, true)
 	end
@@ -299,6 +330,49 @@ local function challengeProgress(player: Player, data: Data, stat: string, amoun
 				notify(player, { kind = "reward", title = "Challenge complete!", body = `{c.text}  ·  +{c.coins} coins  ·  +{c.xp} XP` })
 			end
 		end
+	end
+end
+
+-- Playtime rewards ------------------------------------------------------------------
+local lastActive: { [Player]: number } = {}
+
+-- Call when a player does something (answers, presses a button).
+function Service.active(player: Player)
+	lastActive[player] = os.clock()
+end
+
+local PLAYTIME_TICK = 10
+
+local function tickPlaytime(player: Player)
+	local profile = Profiles.get(player)
+	local seen = lastActive[player]
+	if not profile or not seen or os.clock() - seen > Settings.PLAYTIME_ACTIVE_WINDOW then
+		return
+	end
+	local data = profile.data
+	refresh(data, os.time())
+	local pt = data.playtime
+	pt.seconds += PLAYTIME_TICK
+	local reached = Playtime.reached(pt.seconds)
+	local changed = false
+	while pt.reached < reached do
+		pt.reached += 1
+		local m = Playtime.MILESTONES[pt.reached]
+		local reward = m.reward
+		local words = rewardWords(reward)
+		if reward.kind == "item" and reward.id and data.inventory[reward.id] then
+			data.coins += Playtime.ALREADY_OWNED_COINS
+			words = `{Playtime.ALREADY_OWNED_COINS} coins (you own {words})`
+		else
+			grantReward(player, data, reward)
+		end
+		notify(player, { kind = "reward", title = `🎁 {m.minutes} minutes played!`, body = `Playtime reward: {words}` })
+		changed = true
+	end
+	Profiles.touch(player)
+	-- the lobby countdown updates every minute, and on every reward
+	if changed or pt.seconds % 60 == 0 then
+		push(player)
 	end
 end
 
@@ -707,6 +781,7 @@ local function handleCall(player: Player, action: unknown, a: unknown, b: unknow
 	elseif not Net.allow(player, "progress", 8, 3) then
 		return { ok = false, message = "Slow down a little!" }
 	end
+	Service.active(player)
 	local profile = Profiles.get(player)
 	if not profile then
 		return { ok = false, message = "Still loading your progress…" }
@@ -760,6 +835,7 @@ local function grantProduct(player: Player, productId: number): boolean
 			data.coins += product.coins or 0
 			data.tokens.hint += product.hints or 0
 			data.tokens.skip += product.skips or 0
+			data.tokens.rarest += product.rarest or 0
 			if product.premium then
 				data.season.premium = true
 			end
@@ -803,6 +879,19 @@ function Service.start(options: StartOptions)
 		local streak = currentStreak(profile.data, today)
 		if streak > 0 and profile.data.daily.lastDay ~= today then
 			notify(player, { kind = "streak", title = `🔥 {streak}-day streak`, body = "Play today's Daily 7 to keep it alive!" })
+		end
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(PLAYTIME_TICK)
+			for player in lastActive do
+				if player.Parent then
+					tickPlaytime(player)
+				else
+					lastActive[player] = nil
+				end
+			end
 		end
 	end)
 

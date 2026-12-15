@@ -61,6 +61,7 @@ export type State = {
 	newBest: boolean?, -- solo: this round beat your best
 	hintUsed: boolean?, -- question: you've used your hint this round
 	skipUsed: boolean?, -- question: you've used your skip this round
+	rarestUsed: boolean?, -- question: you've used a Golden Answer this round
 }
 
 export type Verdict = "locked" | "unknown" | "ambiguous" | "closed" | "already" | "slow"

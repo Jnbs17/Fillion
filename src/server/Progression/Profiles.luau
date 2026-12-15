@@ -36,7 +36,8 @@ export type Data = {
 	schema: number,
 	xp: number,
 	coins: number,
-	tokens: { hint: number, skip: number },
+	tokens: { hint: number, skip: number, rarest: number },
+	playtime: { day: number, seconds: number, reached: number }, -- today's active play
 	stats: { rounds: number, wins: number, correct: number, worldCups: number, soloBest: number },
 	daily: {
 		streak: number,
@@ -80,7 +81,8 @@ function Profiles.defaultData(): Data
 		schema = SCHEMA,
 		xp = 0,
 		coins = 0,
-		tokens = { hint = Settings.STARTING_TOKENS.hint, skip = Settings.STARTING_TOKENS.skip },
+		tokens = { hint = Settings.STARTING_TOKENS.hint, skip = Settings.STARTING_TOKENS.skip, rarest = Settings.STARTING_TOKENS.rarest },
+		playtime = { day = -1, seconds = 0, reached = 0 },
 		stats = { rounds = 0, wins = 0, correct = 0, worldCups = 0, soloBest = 0 },
 		daily = { streak = 0, best = 0, lastDay = -1, startedDay = -1, score = 0, challengeDay = -1, progress = {}, claimed = {}, freeHintDay = -1 },
 		ranked = { rating = Settings.RANKED.START_RATING, games = 0, wins = 0, peak = Settings.RANKED.START_RATING, season = 0 },

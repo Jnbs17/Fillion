@@ -87,6 +87,7 @@ type Member = {
 	tiers: { number }, -- this round
 	hintUsed: boolean,
 	skipUsed: boolean,
+	rarestUsed: boolean,
 }
 
 local Match = {}
@@ -186,6 +187,7 @@ function Match.add(self: Match, player: Player)
 		tiers = {},
 		hintUsed = false,
 		skipUsed = false,
+		rarestUsed = false,
 	}
 	self:broadcast()
 end
@@ -267,6 +269,7 @@ function Match._stateFor(self: Match, member: Member, rows: { TableRow }): State
 		newBest = if self.kind == "solo" and self.phase == "roundEnd" then member.newBest else nil,
 		hintUsed = if self.phase == "question" then member.hintUsed else nil,
 		skipUsed = if self.phase == "question" then member.skipUsed else nil,
+		rarestUsed = if self.phase == "question" then member.rarestUsed else nil,
 	}
 end
 
@@ -346,6 +349,7 @@ end
 	tokens) is checked by the caller first. Returns ok and a message.
 	  hint  shows the position, nation and first letter of a right answer
 	  skip  solo only: swaps the clue for a new one with a fresh timer
+	  rarest  Golden Answer: locks in the rarest right answer for you
 ]]
 function Match.useHelper(self: Match, player: Player, helper: string): (boolean, string)
 	local member = self.members[player]
@@ -382,6 +386,33 @@ function Match.useHelper(self: Match, player: Player, helper: string): (boolean,
 		self.questionDeadline = os.clock() + Config.QUESTION_SECONDS
 		self:_setPhase("question", Config.QUESTION_SECONDS)
 		return true, "New clue!"
+	elseif helper == "rarest" then
+		if member.rarestUsed then
+			return false, "One Golden Answer per round"
+		end
+		-- the deepest cut (highest fame number) that fits; ties picked at random
+		local best: { number } = {}
+		local bestFame = -1
+		for id in q.valid do
+			local fame = self.bank.players[id].fame or 3
+			if fame > bestFame then
+				best, bestFame = { id }, fame
+			elseif fame == bestFame then
+				table.insert(best, id)
+			end
+		end
+		if #best == 0 then
+			return false, "No answer to give"
+		end
+		table.sort(best)
+		local id = best[self.rng:NextInteger(1, #best)]
+		member.rarestUsed = true
+		member.answerId = id
+		member.answeredAfter = os.clock() - self.questionStarted
+		local name = self.bank.players[id].name
+		self.hooks.sendResult(player, { verdict = "locked", name = name, text = name })
+		self:broadcast()
+		return true, `Golden Answer: {name}`
 	end
 	return false, "Unknown helper"
 end
@@ -459,6 +490,7 @@ function Match._playRound(self: Match): boolean
 		m.tiers = {}
 		m.hintUsed = false
 		m.skipUsed = false
+		m.rarestUsed = false
 	end
 	if self.hooks.onRoundStart then
 		local list = {}

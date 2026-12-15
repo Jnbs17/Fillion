@@ -7,14 +7,14 @@
 	claimed from the Pass screen. A new season starts every
 	Settings.SEASON.WEEKS weeks and everyone starts again at tier 0.
 
-	Reward kinds: coins, hints, skips, item (a Catalog id with season = true).
+	Reward kinds: coins, hints, skips, rarest (Golden Answers), item (a Catalog id with season = true).
 	To change rewards, edit REWARDS below: { tier, free, premium }.
 ]]
 
 -- (works in Roblox and in the command-line tests)
 local Settings = if script then require(script.Parent.Settings) else (require :: any)("./Settings")
 
-export type Reward = { kind: "coins" | "hints" | "skips" | "item", amount: number?, id: string? }
+export type Reward = { kind: "coins" | "hints" | "skips" | "rarest" | "item", amount: number?, id: string? }
 
 local SeasonPass = {}
 
@@ -24,6 +24,7 @@ local SPECIAL: { [number]: { free: Reward?, premium: Reward? } } = {
 	[15] = { free = { kind = "item", id = "fx_stars" } },
 	[20] = { premium = { kind = "item", id = "cel_trophy_lift" } },
 	[25] = { premium = { kind = "coins", amount = 1000 } },
+	[28] = { premium = { kind = "rarest", amount = 2 } },
 	[30] = { free = { kind = "item", id = "title_champion" }, premium = { kind = "item", id = "cab_gold" } },
 }
 

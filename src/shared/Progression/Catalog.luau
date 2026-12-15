@@ -9,6 +9,9 @@
 	  effect       what bursts out when you lock in an answer
 	  cabinet      the look of your trophy cabinet
 	  stadium      stadium decorations (hidden until stadiums support them)
+	  background   the colour grade of the stadium behind the screens
+	  weather      something falling over the screen (snow, leaves...)
+	  font         the font every screen uses
 
 	How you get it (one of)
 	  free = true        everyone has it
@@ -18,12 +21,13 @@
 	  vip = true         comes with the VIP pass
 	  event = "id"       the limited trophy for finishing that week's event
 	  season = true      a season pass reward (see SeasonPass.luau)
+	  playtime = true    a playtime reward (see Playtime.luau)
 
 	Colours are hex strings ("#C8FF2E") so this file runs outside Roblox.
 	To add an item: copy a line, give it a new id, save.
 ]]
 
-export type Kind = "title" | "kit" | "celebration" | "effect" | "cabinet" | "stadium"
+export type Kind = "title" | "kit" | "celebration" | "effect" | "cabinet" | "stadium" | "background" | "weather" | "font"
 
 export type Item = {
 	id: string,
@@ -38,6 +42,7 @@ export type Item = {
 	vip: boolean?,
 	event: string?,
 	season: boolean?,
+	playtime: boolean?,
 	-- how it looks
 	color: string?, -- kits, effects
 	emoji: string?, -- celebrations, effects
@@ -45,6 +50,12 @@ export type Item = {
 	top: string?, -- cabinets
 	bottom: string?,
 	led: string?,
+	tint: string?, -- backgrounds: colour grade
+	saturation: number?, -- backgrounds: -1 grey .. 1 vivid
+	contrast: number?,
+	brightness: number?,
+	count: number?, -- weather: how many at once
+	fontName: string?, -- fonts: an Enum.Font name, e.g. "FredokaOne"
 }
 
 local ITEMS: { Item } = {
@@ -65,6 +76,11 @@ local ITEMS: { Item } = {
 	{ id = "title_utility", kind = "title", name = "Utility Player", event = "positions" },
 	{ id = "title_season_star", kind = "title", name = "Season Star", season = true },
 	{ id = "title_champion", kind = "title", name = "Season Champion", season = true },
+	{ id = "title_regular", kind = "title", name = "Regular", playtime = true },
+	{ id = "title_season_ticket", kind = "title", name = "Season Ticket Holder", playtime = true },
+	{ id = "title_marathon", kind = "title", name = "Ninety-Minute Man", playtime = true },
+	{ id = "title_quizmaster", kind = "title", name = "Quizmaster", coins = 3500 },
+	{ id = "title_gaffer", kind = "title", name = "The Gaffer", level = 30 },
 
 	-- Kits (name card colour)
 	{ id = "kit_classic", kind = "kit", name = "Classic White", free = true, color = "#F6F8FC" },
@@ -100,6 +116,29 @@ local ITEMS: { Item } = {
 	{ id = "cab_neon", kind = "cabinet", name = "Neon Arcade", productId = 0, robux = 99, top = "#2A1048", bottom = "#0A0418", led = "#FF5CD6" },
 	{ id = "cab_gold", kind = "cabinet", name = "Gold Vault", season = true, top = "#5C4610", bottom = "#1C1404", led = "#FFCD46" },
 
+	-- Backgrounds (colour grade of the stadium behind the screens)
+	{ id = "bg_night", kind = "background", name = "Night Match", free = true, tint = "#FFFFFF", saturation = 0, contrast = 0, brightness = 0 },
+	{ id = "bg_golden", kind = "background", name = "Golden Hour", playtime = true, tint = "#FFD9A0", saturation = 0.15, contrast = 0.05, brightness = 0.03 },
+	{ id = "bg_frost", kind = "background", name = "Frosty Evening", playtime = true, tint = "#C8E6FF", saturation = -0.15, contrast = 0.05, brightness = 0.02 },
+	{ id = "bg_neon", kind = "background", name = "Neon Nights", coins = 1500, tint = "#E0B8FF", saturation = 0.35, contrast = 0.12, brightness = 0 },
+	{ id = "bg_retro", kind = "background", name = "Retro Telly", coins = 1000, tint = "#F2EAD0", saturation = -0.6, contrast = 0.15, brightness = 0 },
+	{ id = "bg_emerald", kind = "background", name = "Emerald Pitch", level = 16, tint = "#B8FFD0", saturation = 0.25, contrast = 0.05, brightness = 0.02 },
+
+	-- Weather (falls over the screen)
+	{ id = "wx_none", kind = "weather", name = "Clear Skies", free = true, emoji = "", count = 0 },
+	{ id = "wx_snow", kind = "weather", name = "Snowfall", playtime = true, emoji = "❄", color = "#FFFFFF", count = 36 },
+	{ id = "wx_leaves", kind = "weather", name = "Autumn Leaves", level = 18, emoji = "🍂", count = 18 },
+	{ id = "wx_confetti", kind = "weather", name = "Confetti Shower", coins = 2000, emoji = "🎊", count = 16 },
+	{ id = "wx_stars", kind = "weather", name = "Shooting Stars", productId = 0, robux = 79, emoji = "✦", color = "#FFE27A", count = 24 },
+
+	-- Fonts (every screen)
+	{ id = "font_builder", kind = "font", name = "Builder (standard)", free = true, fontName = "BuilderSans" },
+	{ id = "font_fredoka", kind = "font", name = "Fredoka", playtime = true, fontName = "FredokaOne" },
+	{ id = "font_arcade", kind = "font", name = "Arcade", playtime = true, fontName = "Arcade" },
+	{ id = "font_oswald", kind = "font", name = "Oswald", coins = 800, fontName = "Oswald" },
+	{ id = "font_bangers", kind = "font", name = "Bangers", coins = 1200, fontName = "Bangers" },
+	{ id = "font_marker", kind = "font", name = "Marker", level = 22, fontName = "PermanentMarker" },
+
 	-- Stadium decorations (shown in the shop once Settings.STADIUM_EXTRAS_ENABLED is true)
 	{ id = "deco_banners", kind = "stadium", name = "Club Banners", coins = 1000 },
 	{ id = "deco_flags", kind = "stadium", name = "Corner Flags", coins = 600 },
@@ -115,7 +154,7 @@ for _, item in ITEMS do
 	Catalog.byId[item.id] = item
 end
 
-Catalog.KINDS = { "title", "kit", "celebration", "effect", "cabinet", "stadium" } :: { Kind }
+Catalog.KINDS = { "title", "kit", "celebration", "effect", "cabinet", "background", "weather", "font", "stadium" } :: { Kind }
 
 -- What each kind starts as.
 Catalog.DEFAULTS = {
@@ -124,6 +163,9 @@ Catalog.DEFAULTS = {
 	celebration = "cel_confetti",
 	effect = "fx_none",
 	cabinet = "cab_carbon",
+	background = "bg_night",
+	weather = "wx_none",
+	font = "font_builder",
 } :: { [string]: string }
 
 function Catalog.get(id: string): Item?

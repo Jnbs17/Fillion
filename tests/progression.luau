@@ -35,6 +35,7 @@ local Calendar = require("../src/shared/Progression/Calendar")
 local Challenges = require("../src/shared/Progression/Challenges")
 local SeasonPass = require("../src/shared/Progression/SeasonPass")
 local Catalog = require("../src/shared/Progression/Catalog")
+local Playtime = require("../src/shared/Progression/Playtime")
 local QuestionBank = require("../src/server/Game/QuestionBank")
 local PlayerData = require("../src/server/Data/Players")
 
@@ -110,7 +111,7 @@ for kind, id in Catalog.DEFAULTS do
 end
 for _, item in Catalog.items do
 	local ways = 0
-	for _, key in { "free", "level", "coins", "productId", "vip", "event", "season" } do
+	for _, key in { "free", "level", "coins", "productId", "vip", "event", "season", "playtime" } do
 		if (item :: any)[key] ~= nil then
 			ways += 1
 		end
@@ -150,6 +151,36 @@ end
 check("season items exist", seasonItems > 0)
 check("tier 0 at 0 XP", SeasonPass.tier(0) == 0)
 check("tier caps", SeasonPass.tier(10 ^ 9) == Settings.SEASON.TIERS)
+
+-- Playtime rewards ---------------------------------------------------------------------------
+check("no reward at 0 minutes", Playtime.reached(0) == 0)
+check("first reward at 5 minutes", Playtime.reached(5 * 60) == 1)
+check("all rewards after a long day", Playtime.reached(24 * 3600) == #Playtime.MILESTONES)
+local lastMinutes = 0
+for _, m in Playtime.MILESTONES do
+	check("milestones go up", m.minutes > lastMinutes)
+	lastMinutes = m.minutes
+	if m.reward.kind == "item" then
+		local item = Catalog.get(m.reward.id or "")
+		check("playtime item exists: " .. tostring(m.reward.id), item ~= nil and item.playtime == true)
+	else
+		check("playtime amount", (m.reward.amount or 0) > 0)
+	end
+end
+for _, item in Catalog.items do
+	if item.playtime then
+		local found = false
+		for _, m in Playtime.MILESTONES do
+			found = found or m.reward.id == item.id
+		end
+		check("playtime item is a reward: " .. item.id, found)
+	end
+	if item.kind == "font" then
+		check("font has a name: " .. item.id, item.fontName ~= nil)
+	end
+end
+check("Golden Answer stays out of ranked", Settings.HELPERS.rarest.modes.ranked == nil and Settings.HELPERS.rarest.modes.daily == nil)
+check("hints stay out of ranked", Settings.HELPERS.hint.modes.ranked == nil and Settings.HELPERS.hint.modes.daily == nil)
 
 -- Challenges ---------------------------------------------------------------------------------
 for day = 20000, 20400 do

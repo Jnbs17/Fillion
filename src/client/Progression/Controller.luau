@@ -8,12 +8,19 @@
 	* in a round: Hint and Skip buttons (when the mode allows them)
 	* toasts for level ups, rewards and streaks
 	* your cosmetics: answer effect on lock-in, celebration when you win,
-	  and your trophy cabinet skin
+	  trophy cabinet skin, background colour grade, weather and font
+	* playtime rewards: a countdown in the lobby, and a reminder when you
+	  open the Roblox menu (the usual way out) if a reward is close.
+	  Roblox doesn't let a game stop someone closing it, so this is the
+	  last moment we can show anything.
 
 	Everything here only shows things. The server decides.
 ]]
 
+local GuiService = game:GetService("GuiService")
+local Lighting = game:GetService("Lighting")
 local MarketplaceService = game:GetService("MarketplaceService")
+local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -23,6 +30,7 @@ local Types = require(Shared.Types)
 local PTypes = require(Shared.Progression.Types)
 local Settings = require(Shared.Progression.Settings)
 local Catalog = require(Shared.Progression.Catalog)
+local Playtime = require(Shared.Progression.Playtime)
 local Kit = require(script.Parent.Parent.Kit)
 local Cabinet = require(script.Parent.Parent.Cabinet)
 local Hub = require(script.Parent.Hub)
@@ -212,6 +220,38 @@ function Controller.start(ctx: Context)
 		hub.open("profile")
 	end)
 
+	-- playtime reward countdown, under the event
+	local playChip = make("TextButton", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -24, 0, 122),
+		Size = UDim2.fromOffset(0, 34),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = T.glass,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+		Text = "",
+		RichText = true,
+		FontFace = F.heading,
+		TextSize = 14,
+		TextColor3 = T.text,
+		AutoButtonColor = false,
+		Visible = false,
+		Parent = lobbyRoot,
+	}, { Kit.corner(), Kit.pad(0, 14), Kit.stroke(T.mint, 1, 0.4) })
+	playChip.Activated:Connect(function()
+		hub.open("daily")
+	end)
+
+	-- minutes until the next playtime reward, and what it is
+	local function nextPlaytime(): (number?, string?)
+		local s = snap
+		if not s or not s.playtime.nextMinutes then
+			return nil, nil
+		end
+		local left = math.max(1, math.ceil((s.playtime.nextMinutes * 60 - s.playtime.seconds) / 60))
+		return left, s.playtime.nextReward
+	end
+
 	-- Lobby: extra mode buttons under the two mode cards -------------------------------------
 	local column = lobbyRoot:FindFirstChild("Column")
 	local dailyButton: TextButton? = nil
@@ -266,6 +306,11 @@ function Controller.start(ctx: Context)
 		if dailyButton then
 			dailyButton.Text = if s.dailyDone then "📅  DAILY 7 ✓" else "📅  DAILY 7"
 		end
+		local left, reward = nextPlaytime()
+		playChip.Visible = true
+		playChip.Text = if left
+			then `🎁  NEXT REWARD IN {left} MIN  ·  <font color="#40F0BE">{reward}</font>`
+			else "🎁  ALL PLAYTIME REWARDS DONE TODAY"
 		if rankedButton then
 			rankedButton.Text = if s.ranked.unlocked and s.ranked.available then `🏅  {string.upper(s.ranked.division)}` else `🔒  RANKED (LV {s.ranked.minLevel})`
 		end
@@ -284,6 +329,78 @@ function Controller.start(ctx: Context)
 			Cabinet.setSkin(Hub.color(item.top), Hub.color(item.bottom), if item.id == Catalog.DEFAULTS.cabinet then nil else Hub.color(item.led))
 		end
 	end
+
+	-- Background: a colour grade over the stadium (only on your screen).
+	local grade = make("ColorCorrectionEffect", { Name = "FillionBackground", Parent = Lighting })
+	local function applyBackground()
+		local item = equippedItem("background")
+		Kit.tween(grade, 0.8, {
+			TintColor = Hub.color(item and item.tint, Color3.new(1, 1, 1)),
+			Saturation = item and item.saturation or 0,
+			Contrast = item and item.contrast or 0,
+			Brightness = item and item.brightness or 0,
+		})
+	end
+
+	-- Font: swap the font family on every screen, keeping each text's weight.
+	local fontFamily: string? = nil
+	local function restyle(obj: Instance)
+		local family = fontFamily
+		if family and (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox")) then
+			local f = obj.FontFace
+			if f.Family ~= family then
+				obj.FontFace = Font.new(family, f.Weight, f.Style)
+			end
+		end
+	end
+	local function applyFont()
+		local item = equippedItem("font")
+		local name = item and item.fontName or "BuilderSans"
+		local ok, font = pcall(function()
+			return Font.fromEnum((Enum.Font :: any)[name])
+		end)
+		local family = if ok then font.Family else nil
+		if family == fontFamily then
+			return
+		end
+		fontFamily = family
+		for _, obj in gui:GetDescendants() do
+			restyle(obj)
+		end
+	end
+	gui.DescendantAdded:Connect(restyle)
+
+	-- Weather: things drifting down over the screen.
+	local weatherLayer = make("Frame", { Name = "Weather", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3, Parent = gui })
+	task.spawn(function()
+		while true do
+			local item = equippedItem("weather")
+			local count = item and item.count or 0
+			if count > 0 and item and item.emoji and item.emoji ~= "" and #weatherLayer:GetChildren() < count then
+				local x = math.random()
+				local fall = 6 + math.random() * 5
+				local flake = Kit.text({
+					Text = item.emoji,
+					TextSize = math.random(12, 24),
+					TextColor3 = Hub.color(item.color, Color3.new(1, 1, 1)),
+					TextTransparency = 0.15 + math.random() * 0.3,
+					TextXAlignment = Enum.TextXAlignment.Center,
+					AnchorPoint = Vector2.new(0.5, 1),
+					Position = UDim2.new(x, 0, 0, 0),
+					Size = UDim2.fromOffset(30, 30),
+					ZIndex = 3,
+					Parent = weatherLayer,
+				})
+				Kit.tween(flake, fall, { Position = UDim2.new(x + (math.random() - 0.5) * 0.15, 0, 1, 40), Rotation = math.random(-120, 120) }, Enum.EasingStyle.Linear)
+				task.delay(fall, function()
+					flake:Destroy()
+				end)
+				task.wait(fall / count)
+			else
+				task.wait(0.5)
+			end
+		end
+	end)
 
 	-- A burst of your answer effect where the clue card is.
 	local function lockEffect()
@@ -378,6 +495,12 @@ function Controller.start(ctx: Context)
 	skipButton.TextSize = 15
 	skipButton.LayoutOrder = 2
 	skipButton.Parent = helperBar
+	local goldenButton = Kit.button("🌟  GOLDEN", "dark")
+	goldenButton.Size = UDim2.fromOffset(170, 44)
+	goldenButton.TextSize = 15
+	goldenButton.TextColor3 = T.gold
+	goldenButton.LayoutOrder = 3
+	goldenButton.Parent = helperBar
 	local hintCallout = Kit.text({
 		Text = "",
 		RichText = true,
@@ -387,7 +510,7 @@ function Controller.start(ctx: Context)
 		BackgroundTransparency = 0,
 		Size = UDim2.fromOffset(190, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		LayoutOrder = 3,
+		LayoutOrder = 4,
 		Visible = false,
 		Parent = helperBar,
 	})
@@ -406,10 +529,14 @@ function Controller.start(ctx: Context)
 		local inQuestion = s.phase == "question" and s.myAnswer == nil
 		local hintOk = allowed("hint", s.mode)
 		local skipOk = allowed("skip", s.mode)
-		helperBar.Visible = s.phase == "question" and (hintOk or skipOk)
+		local goldenOk = allowed("rarest", s.mode)
+		helperBar.Visible = s.phase == "question" and (hintOk or skipOk or goldenOk)
 		hintButton.Visible = hintOk
 		skipButton.Visible = skipOk
-		local tokens = if snap then snap.tokens else { hint = 0, skip = 0 }
+		goldenButton.Visible = goldenOk
+		local tokens = if snap then snap.tokens else { hint = 0, skip = 0, rarest = 0 }
+		goldenButton.Text = if s.rarestUsed then "🌟  GOLDEN USED" else `🌟  GOLDEN  ({tokens.rarest})`
+		goldenButton.TextTransparency = if inQuestion and not s.rarestUsed then 0 else 0.5
 		hintButton.Text = if s.hintUsed then "💡  HINT USED" else `💡  HINT  ({tokens.hint})`
 		skipButton.Text = if s.skipUsed then "⏭  SKIP USED" else `⏭  SKIP  ({tokens.skip})`
 		hintButton.TextTransparency = if inQuestion and not s.hintUsed then 0 else 0.5
@@ -440,6 +567,9 @@ function Controller.start(ctx: Context)
 	end)
 	skipButton.Activated:Connect(function()
 		useHelper("skip")
+	end)
+	goldenButton.Activated:Connect(function()
+		useHelper("rarest")
 	end)
 
 	-- Server -> screen ------------------------------------------------------------------------
@@ -477,6 +607,8 @@ function Controller.start(ctx: Context)
 		renderLobby(s)
 		renderHelpers()
 		applyCabinetSkin()
+		applyBackground()
+		applyFont()
 		hub.update(s)
 	end)
 
@@ -500,6 +632,59 @@ function Controller.start(ctx: Context)
 		elseif n.kind ~= "info" then
 			Kit.sound("good")
 		end
+	end)
+
+	-- Leaving reminder ----------------------------------------------------------------------------
+	-- A game can't stop someone closing Roblox. Opening the Roblox menu is
+	-- the usual way out, so that's when we remind them how close a reward is:
+	-- a Roblox notification (shown above the menu) and a banner in the game.
+	local reminder = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(440, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = T.glass,
+		BackgroundTransparency = 0.05,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 45,
+		Parent = gui,
+	}, { Kit.corner(22), Kit.stroke(T.mint, 2, 0.2), Kit.pad(20), Kit.list(Enum.FillDirection.Vertical, 10, { HorizontalAlignment = Enum.HorizontalAlignment.Center }) })
+	local reminderTitle = Kit.text({ Text = "", FontFace = F.display, TextSize = 28, TextColor3 = T.mint, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 1, ZIndex = 46, Parent = reminder })
+	local reminderBody = Kit.text({ Text = "", RichText = true, TextSize = 17, TextColor3 = T.text, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, ZIndex = 46, Parent = reminder })
+	local reminderTrack = make("Frame", { Size = UDim2.new(1, 0, 0, 10), BackgroundColor3 = T.edge, BorderSizePixel = 0, LayoutOrder = 3, ZIndex = 46, Parent = reminder }, { Kit.corner() })
+	local reminderFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.mint, BorderSizePixel = 0, ZIndex = 47, Parent = reminderTrack }, { Kit.corner() })
+	local keepPlaying = Kit.button("KEEP PLAYING", "primary")
+	keepPlaying.Size = UDim2.fromOffset(220, 46)
+	keepPlaying.LayoutOrder = 4
+	keepPlaying.ZIndex = 46
+	keepPlaying.Parent = reminder
+	keepPlaying.Activated:Connect(function()
+		reminder.Visible = false
+	end)
+
+	GuiService.MenuOpened:Connect(function()
+		local left, reward = nextPlaytime()
+		local s = snap
+		if not left or not reward or not s then
+			return
+		end
+		pcall(function()
+			StarterGui:SetCore("SendNotification", {
+				Title = "Don't go yet! 🎁",
+				Text = `{left} more min of play unlocks {reward}`,
+				Duration = 8,
+			})
+		end)
+		reminderTitle.Text = "So close! 🎁"
+		reminderBody.Text = `Just <b>{left} more minute{if left == 1 then "" else "s"}</b> of play to unlock <font color="#40F0BE"><b>{reward}</b></font>.\nYour minutes are saved, so you can always pick up later.`
+		-- progress from the last reward to the next one
+		local milestones = Playtime.MILESTONES
+		local from = if s.playtime.reached > 0 then milestones[s.playtime.reached].minutes * 60 else 0
+		local to = (s.playtime.nextMinutes :: number) * 60
+		reminderFill.Size = UDim2.fromScale(math.clamp((s.playtime.seconds - from) / math.max(1, to - from), 0.05, 1), 1)
+		reminder.Visible = true
+		Kit.pop(reminder, 0.85)
 	end)
 
 	-- Ask for our snapshot until it arrives (the save may still be loading).

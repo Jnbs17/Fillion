@@ -23,6 +23,7 @@ local PTypes = require(Shared.Progression.Types)
 local Settings = require(Shared.Progression.Settings)
 local Catalog = require(Shared.Progression.Catalog)
 local SeasonPass = require(Shared.Progression.SeasonPass)
+local Playtime = require(Shared.Progression.Playtime)
 local Ranked = require(Shared.Progression.Ranked)
 local Kit = require(script.Parent.Parent.Kit)
 local T, F, make = Kit.Theme, Kit.Fonts, Kit.make
@@ -65,7 +66,12 @@ local KIND_LABEL: { [string]: string } = {
 	effect = "Answer effects",
 	cabinet = "Cabinet skins",
 	stadium = "Stadium decorations",
+	background = "Backgrounds",
+	weather = "Weather",
+	font = "Fonts",
 }
+
+local HELPER_ICON: { [string]: string } = { hint = "💡", skip = "⏭", rarest = "🌟" }
 
 function Hub.color(hex: string?, fallback: Color3?): Color3
 	if hex then
@@ -194,6 +200,17 @@ local function preview(parent: Instance, item: Catalog.Item)
 		})
 		make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.new(0.6, 0, 0, 3), BackgroundColor3 = hexColor(item.led), BorderSizePixel = 0, Parent = swatch }, { Kit.corner() })
 		Kit.text({ Text = "🏆", TextSize = 26, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = swatch })
+	elseif item.kind == "background" then
+		make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = hexColor(item.tint), BackgroundTransparency = 0.55, BorderSizePixel = 0, Parent = box }, { Kit.corner(12) })
+		Kit.text({ Text = "🏟️", TextSize = 30, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = box })
+	elseif item.kind == "font" then
+		local ok, font = pcall(function()
+			return Font.fromEnum((Enum.Font :: any)[item.fontName or "BuilderSans"])
+		end)
+		Kit.text({ Text = "Aa Fillion", FontFace = if ok then font else F.heading, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = box })
+	elseif item.kind == "weather" then
+		local e = if item.emoji and item.emoji ~= "" then `{item.emoji} {item.emoji} {item.emoji}` else "☀️"
+		Kit.text({ Text = e, TextSize = 22, TextColor3 = hexColor(item.color, T.text), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = box })
 	elseif item.kind == "stadium" then
 		Kit.text({ Text = "🏟️", TextSize = 32, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = box })
 	else
@@ -218,6 +235,8 @@ local function howToGet(item: Catalog.Item): string
 		return "Limited event trophy"
 	elseif item.season then
 		return "Season pass reward"
+	elseif item.playtime then
+		return "Playtime reward"
 	end
 	return ""
 end
@@ -229,6 +248,8 @@ local function rewardText(r: SeasonPass.Reward): string
 		return `💡 {r.amount} hint{if r.amount == 1 then "" else "s"}`
 	elseif r.kind == "skips" then
 		return `⏭ {r.amount} skip{if r.amount == 1 then "" else "s"}`
+	elseif r.kind == "rarest" then
+		return `🌟 {r.amount} Golden Answer{if r.amount == 1 then "" else "s"}`
 	end
 	local item = Catalog.get(r.id or "")
 	return if item then `✨ {item.name}` else "Reward"
@@ -392,6 +413,26 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 			label(cell, `🪙{coins}`, 15, if reached then T.ink else T.text, F.heading, 2).TextXAlignment = Enum.TextXAlignment.Center
 		end
 
+		local pt = s.playtime
+		local ptCard = card(content, 4, T.mint)
+		label(ptCard, `🎁  <b>PLAYTIME REWARDS</b>   <font color="#96A0B6">{pt.seconds // 60} min played today</font>`, 20, T.mint, F.heading, 1)
+		label(ptCard, "Every minute you play today counts (resets at midnight UTC). Minutes are saved, so leaving never loses them.", 14, T.muted, F.body, 2)
+		local rewardsGrid = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 3, Parent = ptCard }, {
+			make("UIGridLayout", { CellSize = UDim2.fromOffset(132, 62), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+		})
+		for i, m in Playtime.MILESTONES do
+			local got = i <= pt.reached
+			local cell = make("Frame", { BackgroundColor3 = if got then T.mint else T.bg, BackgroundTransparency = if got then 0.15 else 0.4, BorderSizePixel = 0, LayoutOrder = i, Parent = rewardsGrid }, {
+				Kit.corner(12),
+				Kit.pad(6),
+				Kit.list(Enum.FillDirection.Vertical, 2, { HorizontalAlignment = Enum.HorizontalAlignment.Center }),
+			})
+			label(cell, `{if got then "✅ " else ""}{m.minutes} min`, 13, if got then T.ink else T.muted, F.heading, 1).TextXAlignment = Enum.TextXAlignment.Center
+			local t = label(cell, rewardText(m.reward), 13, if got then T.ink else T.text, F.bodyBold, 2)
+			t.TextXAlignment = Enum.TextXAlignment.Center
+			t.TextTruncate = Enum.TextTruncate.AtEnd
+		end
+
 		local ch = card(content, 3)
 		label(ch, "<b>TODAY'S CHALLENGES</b>", 16, T.muted, F.heading, 1)
 		for i, c in s.challenges do
@@ -541,26 +582,27 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 	end
 
 	local function renderShop(s: PTypes.Snapshot)
-		label(content, `🪙 <b>{commas(s.coins)}</b> coins     💡 <b>{s.tokens.hint}</b> hints     ⏭ <b>{s.tokens.skip}</b> skips`, 20, T.text, F.heading, 1)
+		label(content, `🪙 <b>{commas(s.coins)}</b> coins     💡 <b>{s.tokens.hint}</b> hints     ⏭ <b>{s.tokens.skip}</b> skips     🌟 <b>{s.tokens.rarest}</b> Golden Answers`, 20, T.text, F.heading, 1)
 
 		local helpers = card(content, 2)
-		label(helpers, "<b>HELPERS</b>  <font color=\"#96A0B6\">Hint: position, nation and first letter of a right answer (solo and online). Skip: a new clue (solo). One of each per round. Never in Ranked or the Daily 7.</font>", 15, T.text, F.body, 1)
+		label(helpers, "<b>HELPERS</b>  <font color=\"#96A0B6\">Hint: position, nation and first letter of a right answer (solo and online). Skip: a new clue (solo). Golden Answer: locks in the rarest right answer for you (solo and online). One of each per round. Never in Ranked or the Daily 7.</font>", 15, T.text, F.body, 1)
 		local hGrid = itemGrid(helpers, 2)
 		local o = 0
-		for key, rule in Settings.HELPERS do
+		for _, key in { "hint", "skip", "rarest" } do
+			local rule = Settings.HELPERS[key]
 			o += 1
-			local t = tile(hGrid, o)
-			Kit.text({ Text = if key == "hint" then "💡" else "⏭", TextSize = 32, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 56), LayoutOrder = 1, Parent = t })
+			local t = tile(hGrid, o, if key == "rarest" then T.gold else nil)
+			Kit.text({ Text = HELPER_ICON[key] or "✨", TextSize = 32, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 56), LayoutOrder = 1, Parent = t })
 			label(t, `<b>+1 {rule.name}</b>`, 15, T.text, F.body, 2)
 			pill(t, `🪙 {rule.coins}`, "dark", 148, 3, function()
 				act("buyHelper", key)
 			end).Size = UDim2.new(1, 0, 0, 36)
 		end
-		for _, key in { "hints_pack", "skips_pack" } do
+		for _, key in { "hints_pack", "skips_pack", "golden_pack" } do
 			local product = Settings.PRODUCTS[key]
 			o += 1
 			local t = tile(hGrid, o)
-			Kit.text({ Text = if product.hints then "💡x5" else "⏭x5", TextSize = 26, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 56), LayoutOrder = 1, Parent = t })
+			Kit.text({ Text = if product.hints then `💡x{product.hints}` elseif product.skips then `⏭x{product.skips}` else `🌟x{product.rarest}`, TextSize = 26, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 56), LayoutOrder = 1, Parent = t })
 			label(t, `<b>{product.name}</b>`, 15, T.text, F.body, 2)
 			robuxButton(t, product.robux, product.id, 3)
 		end

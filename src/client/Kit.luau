@@ -8,6 +8,7 @@
 
 local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 
 local Kit = {}
 
@@ -360,6 +361,34 @@ function Kit.sound(kind: "lock" | "tick" | "good" | "bad" | "go" | "win")
 	s:Play()
 	s.Ended:Once(function()
 		s:Destroy()
+	end)
+end
+
+-- Referee's whistle. Uses Config.WHISTLE_SOUND_ID if set; otherwise a quick
+-- high trill made from the built-in ping, so there's nothing to upload or license.
+function Kit.whistle()
+	if Config.WHISTLE_SOUND_ID ~= "" then
+		local s = make("Sound", { SoundId = Config.WHISTLE_SOUND_ID, Volume = 0.6, Parent = SoundService })
+		s:Play()
+		s.Ended:Once(function()
+			s:Destroy()
+		end)
+		return
+	end
+	task.spawn(function()
+		-- two short peeps, then a long trill: "peep-peep, preeeep"
+		local pattern = { { 3.1, 0.09 }, { 3.1, 0.14 }, { 3.0, 0.04 }, { 3.25, 0.04 }, { 3.0, 0.04 }, { 3.25, 0.04 }, { 3.0, 0.04 }, { 3.25, 0.04 }, { 3.0, 0.04 } }
+		for _, step in pattern do
+			local s = ping:Clone()
+			s.PlaybackSpeed = step[1]
+			s.Volume = 0.35
+			s.Parent = SoundService
+			s:Play()
+			s.Ended:Once(function()
+				s:Destroy()
+			end)
+			task.wait(step[2])
+		end
 	end)
 end
 

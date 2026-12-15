@@ -37,6 +37,13 @@ local Config = {
 
 	-- Name of the folder that holds the RemoteEvents (made by the server).
 	REMOTES_FOLDER = "FillionRemotes",
+
+	-- Referee whistle when each question appears. Leave as "" to use the
+	-- built-in whistle (made from a Roblox sound, nothing to upload). To use a
+	-- real whistle recording: in Studio open Toolbox > Audio, search "whistle",
+	-- pick one you're allowed to use (Roblox's own uploads are), right-click >
+	-- Copy Asset ID, and paste it here as "rbxassetid://123456".
+	WHISTLE_SOUND_ID = "",
 }
 
 return table.freeze(Config)

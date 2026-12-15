@@ -23,7 +23,15 @@ export type Snapshot = {
 	xpInto: number,
 	xpNeeded: number,
 	coins: number,
-	tokens: { hint: number, skip: number },
+	tokens: { hint: number, skip: number, rarest: number },
+
+	playtime: {
+		seconds: number, -- active play today
+		reached: number, -- milestones reached today
+		total: number, -- milestones in a day
+		nextMinutes: number?, -- the next milestone (nil = all done today)
+		nextReward: string?, -- what it gives, in words
+	},
 
 	streak: number,
 	bestStreak: number,

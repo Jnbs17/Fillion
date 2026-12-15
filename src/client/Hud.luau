@@ -542,7 +542,7 @@ function Hud.build(parent: Instance): Hud
 				card.Position = UDim2.new(0.5, 0, 0, 160)
 				Kit.tween(card, 0.45, { Position = UDim2.new(0.5, 0, 0, 132) })
 				Kit.pop(card, 0.96)
-				Kit.sound("go")
+				Kit.whistle() -- referee's whistle: the clue is live
 				task.defer(function()
 					input:CaptureFocus()
 				end)
@@ -698,7 +698,9 @@ function Hud.build(parent: Instance): Hud
 			elseif s.phase == "countdown" then
 				countdownNumber.Text = if whole > 0 then tostring(whole) else "GO!"
 				Kit.pop(countdownNumber, 1.4)
-				Kit.sound(if whole > 0 then "tick" else "go")
+				if whole > 0 then
+					Kit.sound("tick") -- (the whistle plays when the clue appears)
+				end
 			end
 		end
 	end
