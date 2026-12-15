@@ -12,6 +12,11 @@
 
 local QuestionBank = {}
 
+-- Hand-made clues (CustomClues.luau) and this season's snapshot details.
+local CustomClues = if script then require(script.Parent.Parent.Data.CustomClues) else require("../Data/CustomClues")
+local SeasonStats = if script then require(script.Parent.Parent.Data.SeasonStats) else require("../Data/SeasonStats")
+local SeasonRatings = if script then require(script.Parent.Parent.Data.SeasonRatings) else require("../Data/SeasonRatings")
+
 type PlayerRecord = {
 	name: string,
 	aliases: { string }?,
@@ -22,6 +27,9 @@ type PlayerRecord = {
 	ballonDor: { number }?,
 	worldCup: { number }?,
 	fame: number?,
+	born: number?,
+	countries: { string }?,
+	season: { goals: number?, cleanSheets: number?, rating: number? }?,
 }
 
 export type Question = {
@@ -30,6 +38,9 @@ export type Question = {
 	prompt: string,
 	valid: { [number]: boolean },
 	count: number,
+	-- Players we can't judge for this clue (e.g. no caps/goals on record):
+	-- naming one gets "try someone else", never a wrong answer.
+	unsure: { [number]: boolean }?,
 }
 
 export type Bank = {
@@ -41,6 +52,14 @@ export type Bank = {
 	withIntl: { number },
 	ballonDor: { number },
 	worldCup: { number },
+	byCountry: { [string]: { number } }, -- played club football in this country
+	countries: { string }, -- countries with enough players for a question
+	withBorn: { number },
+	decades: { number }, -- birth decades with enough players, e.g. 1980
+	oneClub: { number },
+	withSeason: { number },
+	custom: { { prompt: string, category: string, ids: { number } } },
+	unknownCustom: { string }, -- names in CustomClues.luau that match no player
 }
 
 local POSITION_WORD = {
@@ -63,8 +82,27 @@ local function the(nation: string): string
 end
 
 QuestionBank.MIN_ANSWERS = 4 -- a question needs at least this many right answers
+-- A club or nation is only asked about when at least this many of its
+-- players are reasonably well known (fame 1-3). With over a thousand players
+-- in the list, this keeps out clubs only a few fans would know.
 local MIN_CLUB = 6
 local MIN_NATION = 6
+local MIN_COUNTRY = 10
+local KNOWN_FAME = 3
+
+local function known(p: PlayerRecord): boolean
+	return (p.fame or 3) <= KNOWN_FAME
+end
+
+local function countKnown(ids: { number }, players: { PlayerRecord }): number
+	local n = 0
+	for _, id in ids do
+		if known(players[id]) then
+			n += 1
+		end
+	end
+	return n
+end
 
 local function toSet(ids: { number }): ({ [number]: boolean }, number)
 	local set = {}
@@ -98,8 +136,37 @@ function QuestionBank.build(players: { PlayerRecord }): Bank
 		withIntl = {},
 		ballonDor = {},
 		worldCup = {},
+		byCountry = {},
+		countries = {},
+		withBorn = {},
+		decades = {},
+		oneClub = {},
+		withSeason = {},
+		custom = {},
+		unknownCustom = {},
 	}
+	local byName: { [string]: number } = {}
+	local byDecade: { [number]: number } = {}
 	for id, p in players do
+		byName[p.name] = id
+		for _, country in p.countries or {} do
+			bank.byCountry[country] = bank.byCountry[country] or {}
+			table.insert(bank.byCountry[country], id)
+		end
+		if p.born then
+			table.insert(bank.withBorn, id)
+			local decade = p.born // 10 * 10
+			if known(p) then
+				byDecade[decade] = (byDecade[decade] or 0) + 1
+			end
+			-- Only players old enough to have finished their career.
+			if #p.clubs == 1 and p.born <= 1982 then
+				table.insert(bank.oneClub, id)
+			end
+		end
+		if p.season then
+			table.insert(bank.withSeason, id)
+		end
 		for _, club in p.clubs do
 			bank.byClub[club] = bank.byClub[club] or {}
 			if not table.find(bank.byClub[club], id) then
@@ -119,18 +186,42 @@ function QuestionBank.build(players: { PlayerRecord }): Bank
 		end
 	end
 	for club, ids in bank.byClub do
-		if #ids >= MIN_CLUB then
+		if countKnown(ids, players) >= MIN_CLUB then
 			table.insert(bank.clubs, club)
 		end
 	end
 	for nation, ids in bank.byNation do
-		if #ids >= MIN_NATION then
+		if countKnown(ids, players) >= MIN_NATION then
 			table.insert(bank.nations, nation)
 		end
+	end
+	for country, ids in bank.byCountry do
+		if countKnown(ids, players) >= MIN_COUNTRY then
+			table.insert(bank.countries, country)
+		end
+	end
+	for decade, n in byDecade do
+		if n >= MIN_NATION then
+			table.insert(bank.decades, decade)
+		end
+	end
+	for _, clue in CustomClues.clues do
+		local ids = {}
+		for _, name in clue.answers do
+			local id = byName[name]
+			if id then
+				table.insert(ids, id)
+			else
+				table.insert(bank.unknownCustom, `{clue.prompt}: {name}`)
+			end
+		end
+		table.insert(bank.custom, { prompt = clue.prompt, category = clue.category or "FOOTBALL", ids = ids })
 	end
 	-- Sorted so the same seed always gives the same questions (tests rely on it).
 	table.sort(bank.clubs)
 	table.sort(bank.nations)
+	table.sort(bank.countries)
+	table.sort(bank.decades)
 	return bank
 end
 
@@ -142,7 +233,44 @@ local function make(kind: string, key: string, prompt: string, ids: { number }, 
 	return { kind = kind, key = key, prompt = prompt, valid = valid, count = count }
 end
 
+-- For stat clues: everyone in `pool` without caps/goals on record is unsure.
+local function withoutStats(q: Question?, bank: Bank, pool: { number }?): Question?
+	if q then
+		local unsure: { [number]: boolean } = {}
+		if pool then
+			for _, id in pool do
+				if bank.players[id].intl == nil then
+					unsure[id] = true
+				end
+			end
+		else
+			for id, p in bank.players do
+				if p.intl == nil then
+					unsure[id] = true
+				end
+			end
+		end
+		q.unsure = unsure
+	end
+	return q
+end
+
 type Builder = (Bank, Random) -> Question?
+
+-- A limit for a "this season" clue, from `options`, never below the number
+-- the snapshot is complete from (below it, some right answers are missing).
+local function seasonLimit(rng: Random, options: { number }, completeFrom: number?): number?
+	if completeFrom == nil then
+		return nil
+	end
+	local ok: { number } = {}
+	for _, n in options do
+		if n >= completeFrom then
+			table.insert(ok, n)
+		end
+	end
+	return if #ok > 0 then pick(ok, rng) else nil
+end
 
 local BUILDERS: { { kind: string, weight: number, build: Builder } } = {
 	-- Name a player who has played for Arsenal
@@ -169,7 +297,7 @@ local BUILDERS: { { kind: string, weight: number, build: Builder } } = {
 		weight = 2,
 		build = function(bank, rng)
 			local nation = pick(bank.nations, rng)
-			local pos = pick({ "DEF", "MID", "FWD" }, rng)
+			local pos = pick({ "GK", "DEF", "DEF", "MID", "MID", "FWD", "FWD" }, rng)
 			local ids = filter(bank.byNation[nation], bank.players, function(p)
 				return p.pos == pos
 			end)
@@ -219,12 +347,12 @@ local BUILDERS: { { kind: string, weight: number, build: Builder } } = {
 			local ids = filter(bank.withIntl, bank.players, function(p)
 				return (p.intl :: any).goals < limit
 			end)
-			return make(
+			return withoutStats(make(
 				"intlUnder",
 				`iu:{limit}`,
 				`Name a retired international with fewer than {limit} goals for their country`,
 				ids
-			)
+			), bank, nil)
 		end,
 	},
 	-- Name a player who scored more than 40 goals for their country
@@ -236,12 +364,12 @@ local BUILDERS: { { kind: string, weight: number, build: Builder } } = {
 			local ids = filter(bank.withIntl, bank.players, function(p)
 				return (p.intl :: any).goals > limit
 			end)
-			return make(
+			return withoutStats(make(
 				"intlOver",
 				`io:{limit}`,
 				`Name a retired international with more than {limit} goals for their country`,
 				ids
-			)
+			), bank, nil)
 		end,
 	},
 	-- Name a player from England who scored fewer than 10 goals for England
@@ -254,13 +382,13 @@ local BUILDERS: { { kind: string, weight: number, build: Builder } } = {
 			local ids = filter(bank.byNation[nation], bank.players, function(p)
 				return p.intl ~= nil and p.intl.goals < limit
 			end)
-			return make(
+			return withoutStats(make(
 				"nationGoalsUnder",
 				`ngu:{nation}:{limit}`,
 				`Name a retired {nation} international with fewer than {limit} goals for {the(nation)}`,
 				ids,
 				3
-			)
+			), bank, bank.byNation[nation])
 		end,
 	},
 	-- Name a player with more than 100 caps
@@ -272,12 +400,12 @@ local BUILDERS: { { kind: string, weight: number, build: Builder } } = {
 			local ids = filter(bank.withIntl, bank.players, function(p)
 				return (p.intl :: any).caps > limit
 			end)
-			return make(
+			return withoutStats(make(
 				"capsOver",
 				`co:{limit}`,
 				`Name a retired international with more than {limit} caps`,
 				ids
-			)
+			), bank, nil)
 		end,
 	},
 	-- Name a Ballon d'Or winner
@@ -296,17 +424,218 @@ local BUILDERS: { { kind: string, weight: number, build: Builder } } = {
 			return make("worldCup", "wc", "Name a player who won the World Cup (up to 2022)", bank.worldCup)
 		end,
 	},
-	-- Name a goalkeeper who has played for Chelsea / a defender ...
+	-- Name a goalkeeper who has played for Chelsea / a defender ... (below)
 	{
 		kind = "clubPos",
 		weight = 1,
 		build = function(bank, rng)
 			local club = pick(bank.clubs, rng)
-			local pos = pick({ "DEF", "MID", "FWD" }, rng)
+			local pos = pick({ "GK", "DEF", "DEF", "MID", "MID", "FWD", "FWD" }, rng)
 			local ids = filter(bank.byClub[club], bank.players, function(p)
 				return p.pos == pos
 			end)
 			return make("clubPos", `cp:{club}:{pos}`, `Name a {POSITION_WORD[pos]} who has played for {club}`, ids, 3)
+		end,
+	},
+
+	-- LEAGUES ---------------------------------------------------------------
+	-- Name a player who has played club football in Italy
+	{
+		kind = "country",
+		weight = 3,
+		build = function(bank, rng)
+			local country = pick(bank.countries, rng)
+			return make("country", "ct:" .. country, `Name a player who has played club football in {the(country)}`, bank.byCountry[country])
+		end,
+	},
+	-- Name a player from Brazil who has played club football in England
+	{
+		kind = "nationAbroad",
+		weight = 3,
+		build = function(bank, rng)
+			local nation = pick(bank.nations, rng)
+			local country = pick(bank.countries, rng)
+			if nation == country then
+				return nil
+			end
+			local ids = filter(bank.byNation[nation], bank.players, function(p)
+				return p.countries ~= nil and table.find(p.countries, country) ~= nil
+			end)
+			return make(
+				"nationAbroad",
+				`na:{nation}:{country}`,
+				`Name a player from {the(nation)} who has played club football in {the(country)}`,
+				ids,
+				3
+			)
+		end,
+	},
+	-- Name a player who has played club football in both Spain and Italy
+	{
+		kind = "twoCountries",
+		weight = 2,
+		build = function(bank, rng)
+			local a = pick(bank.countries, rng)
+			local b = pick(bank.countries, rng)
+			if a == b then
+				return nil
+			end
+			if a > b then
+				a, b = b, a
+			end
+			local ids = filter(bank.byCountry[a], bank.players, function(p)
+				return table.find(p.countries :: { string }, b) ~= nil
+			end)
+			return make("twoCountries", `tc:{a}:{b}`, `Name a player who has played club football in both {the(a)} and {the(b)}`, ids)
+		end,
+	},
+
+	-- ERAS ------------------------------------------------------------------
+	-- Name a player born in the 1970s
+	{
+		kind = "decade",
+		weight = 1,
+		build = function(bank, rng)
+			local decade = pick(bank.decades, rng)
+			local ids = filter(bank.withBorn, bank.players, function(p)
+				return (p.born :: number) // 10 * 10 == decade
+			end)
+			return make("decade", `d:{decade}`, `Name a player born in the {decade}s`, ids)
+		end,
+	},
+	-- Name a player born in the 1980s who has played for Arsenal
+	{
+		kind = "clubDecade",
+		weight = 3,
+		build = function(bank, rng)
+			local club = pick(bank.clubs, rng)
+			local decade = pick(bank.decades, rng)
+			local ids = filter(bank.byClub[club], bank.players, function(p)
+				return p.born ~= nil and p.born // 10 * 10 == decade
+			end)
+			return make("clubDecade", `cd:{club}:{decade}`, `Name a player born in the {decade}s who has played for {club}`, ids, 3)
+		end,
+	},
+	-- Name a player from Italy born before 1970
+	{
+		kind = "nationEra",
+		weight = 2,
+		build = function(bank, rng)
+			local nation = pick(bank.nations, rng)
+			local before = rng:NextNumber() < 0.5
+			local year = if before then pick({ 1960, 1970, 1980 }, rng) else pick({ 1990, 1995, 2000 }, rng)
+			local ids = filter(bank.byNation[nation], bank.players, function(p)
+				return p.born ~= nil and (if before then p.born < year else p.born >= year)
+			end)
+			local when = if before then `before {year}` else `in {year} or later`
+			return make("nationEra", `ne:{nation}:{when}`, `Name a player from {the(nation)} born {when}`, ids, 3)
+		end,
+	},
+	-- Name a player who only ever played for one club
+	{
+		kind = "oneClub",
+		weight = 1,
+		build = function(bank, _rng)
+			return make("oneClub", "oc", "Name a one-club player: a whole career at one club", bank.oneClub)
+		end,
+	},
+	-- Name a retired Brazil international with more than 50 caps
+	{
+		kind = "nationCaps",
+		weight = 1,
+		build = function(bank, rng)
+			local nation = pick(bank.nations, rng)
+			local limit = pick({ 50, 75, 100 }, rng)
+			local ids = filter(bank.byNation[nation], bank.players, function(p)
+				return p.intl ~= nil and p.intl.caps > limit
+			end)
+			return withoutStats(make(
+				"nationCaps",
+				`nc:{nation}:{limit}`,
+				`Name a retired {nation} international with more than {limit} caps`,
+				ids,
+				3
+			), bank, bank.byNation[nation])
+		end,
+	},
+
+	-- THIS SEASON (a dated snapshot, see SeasonStats.luau) ----------------------
+	-- Name a player with 8+ Premier League goals this season (as of 14 Dec)
+	{
+		kind = "seasonGoals",
+		weight = 2,
+		build = function(bank, rng)
+			local limit = seasonLimit(rng, { 6, 7, 8, 10, 12 }, SeasonStats.completeFrom.goals)
+			if not limit then
+				return nil
+			end
+			local ids = filter(bank.withSeason, bank.players, function(p)
+				return ((p.season :: any).goals or 0) >= limit
+			end)
+			return make(
+				"seasonGoals",
+				`sg:{limit}`,
+				`Name a player with {limit}+ {SeasonStats.label} goals this season (as of {SeasonStats.asOf})`,
+				ids,
+				3
+			)
+		end,
+	},
+	-- Name a goalkeeper with 5+ Premier League clean sheets this season
+	{
+		kind = "seasonCleanSheets",
+		weight = 1,
+		build = function(bank, rng)
+			local limit = seasonLimit(rng, { 4, 5, 6, 7 }, SeasonStats.completeFrom.cleanSheets)
+			if not limit then
+				return nil
+			end
+			local ids = filter(bank.withSeason, bank.players, function(p)
+				return ((p.season :: any).cleanSheets or 0) >= limit
+			end)
+			return make(
+				"seasonCleanSheets",
+				`scs:{limit}`,
+				`Name a goalkeeper with {limit}+ {SeasonStats.label} clean sheets this season (as of {SeasonStats.asOf})`,
+				ids,
+				3
+			)
+		end,
+	},
+	-- Name a player with an average rating of 7.4+ this season
+	{
+		kind = "seasonRating",
+		weight = 2,
+		build = function(bank, rng)
+			if not SeasonRatings.useRatings then
+				return nil
+			end
+			local limit = seasonLimit(rng, { 7.3, 7.4, 7.5 }, SeasonRatings.completeFrom)
+			if not limit then
+				return nil
+			end
+			local ids = filter(bank.withSeason, bank.players, function(p)
+				return ((p.season :: any).rating or 0) >= limit
+			end)
+			return make(
+				"seasonRating",
+				`sr:{limit}`,
+				`Name a player with an average {SeasonRatings.label} rating of {string.format("%.1f", limit)}+ this season (as of {SeasonRatings.asOf})`,
+				ids
+			)
+		end,
+	},
+
+	-- CUSTOM: hand-made clues from CustomClues.luau --------------------------
+	{
+		kind = "custom",
+		weight = 3,
+		build = function(bank, rng)
+			if #bank.custom == 0 then
+				return nil
+			end
+			local clue = pick(bank.custom, rng)
+			return make("custom:" .. clue.category, "cu:" .. clue.prompt, clue.prompt, clue.ids)
 		end,
 	},
 }
@@ -325,9 +654,25 @@ local CATEGORY: { [string]: string } = {
 	ballonDor = "HONOURS",
 	worldCup = "HONOURS",
 	clubPos = "POSITIONS",
+	country = "LEAGUES",
+	nationAbroad = "LEAGUES",
+	twoCountries = "LEAGUES",
+	decade = "ERAS",
+	clubDecade = "ERAS",
+	nationEra = "ERAS",
+	oneClub = "CAREER PATHS",
+	nationCaps = "STATS",
+	seasonGoals = "THIS SEASON",
+	seasonCleanSheets = "THIS SEASON",
+	seasonRating = "THIS SEASON",
 }
 
 function QuestionBank.categoryOf(kind: string): string
+	-- Custom clues carry their own label: "custom:HONOURS".
+	local custom = string.match(kind, "^custom:(.+)$")
+	if custom then
+		return custom
+	end
 	return CATEGORY[kind] or "FOOTBALL"
 end
 

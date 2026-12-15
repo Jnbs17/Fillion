@@ -1,0 +1,35 @@
+# Clubs whose CURRENT squads are always included, even players who are not
+# famous yet. One English Wikipedia article title per line.
+# Premier League 2026-27
+Arsenal F.C.
+Aston Villa F.C.
+AFC Bournemouth
+Brentford F.C.
+Brighton & Hove Albion F.C.
+Chelsea F.C.
+Coventry City F.C.
+Crystal Palace F.C.
+Everton F.C.
+Fulham F.C.
+Hull City A.F.C.
+Ipswich Town F.C.
+Leeds United F.C.
+Liverpool F.C.
+Manchester City F.C.
+Manchester United F.C.
+Newcastle United F.C.
+Nottingham Forest F.C.
+Sunderland A.F.C.
+Tottenham Hotspur F.C.
+# Europe's biggest clubs
+Real Madrid CF
+FC Barcelona
+Atlético Madrid
+FC Bayern Munich
+Borussia Dortmund
+Bayer 04 Leverkusen
+Paris Saint-Germain FC
+Inter Milan
+AC Milan
+Juventus FC
+SSC Napoli

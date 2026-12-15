@@ -421,6 +421,17 @@ function Match.confirm(self: Match, player: Player, choice: number)
 end
 
 function Match._lockIn(self: Match, member: Member, id: number)
+	-- A player we have no numbers for on a stat clue: don't call it wrong.
+	local q = self.question
+	if q and q.unsure and q.unsure[id] and not q.valid[id] then
+		local who = self.bank.players[id].name
+		member.suggested = nil
+		self.hooks.sendResult(member.player, {
+			verdict = "unknown",
+			text = `We don't have {who}'s international stats yet. Try someone else!`,
+		})
+		return
+	end
 	member.answerId = id
 	member.suggested = nil
 	member.answeredAfter = os.clock() - self.questionStarted

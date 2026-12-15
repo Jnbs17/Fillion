@@ -76,15 +76,28 @@ local function one(typed: string): string?
 end
 
 check("full name", one("wayne rooney") == "Wayne Rooney")
-check("surname", one("Haaland") == "Erling Haaland")
-check("accent-free", one("mbappe") == "Kylian Mbappé")
+-- Surnames shared by several players resolve by who fits the question.
+local function fits(typed: string, expected: string): boolean
+	local valid = { [idByName[expected]] = true }
+	local verdict, id = AnswerMatcher.identify(index, typed, valid)
+	return verdict == "match" and id == idByName[expected]
+end
+check("surname", fits("Haaland", "Erling Haaland"))
+check("accent-free", fits("mbappe", "Kylian Mbappé"))
 check("typo", one("lewandoski") == "Robert Lewandowski")
-check("typo2", one("ibrahimovic") == "Zlatan Ibrahimović")
+check("typo2", fits("ibrahimovic", "Zlatan Ibrahimović"))
 check("no spaces", one("alexanderarnold") == "Trent Alexander-Arnold")
 check("split apostrophe", one("n golo kante") == "N'Golo Kanté")
 check("alias", one("cr7") == "Cristiano Ronaldo")
 check("van surname", one("van dijk") == "Virgil van Dijk")
-check("short no typo", one("pepe") == "Pepe" and one("pele") == "Pelé")
+-- "Pepe" and "Pelé" are also surnames (Nicolas Pépé, Abedi Pele): typing the
+-- whole name still means the one-name player.
+local _, pepeId = AnswerMatcher.identify(index, "pepe", {})
+local _, peleId = AnswerMatcher.identify(index, "pele", {})
+check("short no typo", pepeId == idByName["Pepe"] and peleId == idByName["Pelé"])
+-- the game itself uses lookup (with autocorrect): the whole name locks in straight away
+local pepeKind, pepeIds = AnswerMatcher.lookup(index, "pepe")
+check("lookup whole name", pepeKind == "exact" and #pepeIds == 1 and pepeIds[1] == idByName["Pepe"])
 check("short not fuzzy", #AnswerMatcher.candidates(index, "kant") == 0)
 check("gibberish", #AnswerMatcher.candidates(index, "asdfghjk") == 0)
 check("too short", #AnswerMatcher.candidates(index, "a") == 0)
@@ -193,8 +206,30 @@ for _, p in players do
 		check("intl " .. p.name, p.intl.caps > 0 and p.intl.goals >= 0 and p.intl.goals <= p.intl.caps)
 	end
 	-- every player must be findable by their full name
-	local ids = AnswerMatcher.candidates(index, p.name)
-	check("findable " .. p.name, #ids == 1 and players[ids[1]].name == p.name)
+	local verdict, found = AnswerMatcher.identify(index, p.name, {})
+	check("findable " .. p.name, verdict == "match" and found ~= nil and players[found].name == p.name, verdict)
+end
+
+-- clubs: every club has a country, and no club is spelled two ways -------------
+local clubCountries = PlayerData.clubCountries
+local foldedClub: { [string]: string } = {}
+for _, p in players do
+	for _, club in p.clubs do
+		check("club has a country: " .. club .. " (" .. p.name .. ")", clubCountries[club] ~= nil)
+	end
+	if p.born then
+		check("born " .. p.name, p.born >= 1930 and p.born <= 2012, tostring(p.born))
+	end
+end
+for club in clubCountries do
+	local key = AnswerMatcher.normalize(club):gsub(" ", "")
+	check("club spelled one way: " .. club .. " / " .. (foldedClub[key] or ""), foldedClub[key] == nil)
+	foldedClub[key] = club
+end
+check("hand-written players kept", PlayerData.handCount >= 160, tostring(PlayerData.handCount))
+check("big player list", #players >= 1000, tostring(#players))
+for _, name in PlayerData.unknownSeasonNames do
+	print("note: season stats name matches no player: " .. name)
 end
 
 -- rarity ----------------------------------------------------------------------
@@ -249,6 +284,66 @@ for seed = 1, 200 do
 	end
 end
 
+-- new clue kinds: each can be made, and every answer really fits ---------------
+for _, line in bank.unknownCustom do
+	check("custom clue answer is a known player: " .. line, false)
+end
+check("countries for questions", #bank.countries >= 6, tostring(#bank.countries))
+check("decades for questions", #bank.decades >= 4, tostring(#bank.decades))
+local KINDS = {
+	"country", "nationAbroad", "twoCountries", "decade", "clubDecade", "nationEra", "oneClub",
+	"nationCaps", "seasonGoals", "seasonCleanSheets", "custom",
+}
+for _, kind in KINDS do
+	local made = 0
+	for seed = 1, 40 do
+		local round = QuestionBank.makeRound(bank, 7, Random.new(seed), { [kind] = 1000 })
+		for _, q in round do
+			local base = string.match(q.kind, "^[^:]+")
+			if base == kind then
+				made += 1
+				check(kind .. " has answers: " .. q.prompt, q.count >= 3, tostring(q.count))
+			end
+		end
+	end
+	check("clue kind can be made: " .. kind, made > 0)
+end
+-- Spot checks that answers mean what the words say.
+local function validFor(prompt: string): { [number]: boolean }?
+	for seed = 1, 400 do
+		for _, q in QuestionBank.makeRound(bank, 7, Random.new(seed), { country = 50, twoCountries = 50 }) do
+			if q.prompt == prompt then
+				return q.valid
+			end
+		end
+	end
+	return nil
+end
+local inItaly = validFor("Name a player who has played club football in Italy")
+check("Italy clue found", inItaly ~= nil)
+if inItaly then
+	check("Pirlo played in Italy", inItaly[idByName["Andrea Pirlo"]] == true)
+	check("Gerrard never played in Italy", not inItaly[idByName["Steven Gerrard"]])
+end
+-- Stat clues never call a player wrong just because we lack their numbers.
+local statSeen = 0
+for seed = 1, 60 do
+	for _, q in QuestionBank.makeRound(bank, 7, Random.new(seed), { intlUnder = 100, capsOver = 100 }) do
+		if q.kind == "intlUnder" or q.kind == "capsOver" then
+			statSeen += 1
+			check("stat clue has unsure set", q.unsure ~= nil)
+			check("Messi (no stats, still playing) is unsure", (q.unsure :: any)[idByName["Lionel Messi"]] == true)
+			for id in q.valid do
+				check("a right answer is never unsure", not (q.unsure :: any)[id])
+			end
+		end
+	end
+end
+check("stat clues made", statSeen > 0)
+local i1 = QuestionBank.categoryOf("custom:HONOURS")
+check("custom category", i1 == "HONOURS", i1)
+check("new category", QuestionBank.categoryOf("clubDecade") == "ERAS")
+
 -- stadiums and saved profiles ------------------------------------------------
 local Stadiums = require("../src/shared/Stadiums")
 local ProfileSchema = require("../src/shared/ProfileSchema")
@@ -294,7 +389,14 @@ local roundTrip = ProfileSchema.clean(ProfileSchema.serialise(fromJunk)) :: any
 check("round trip", roundTrip.trophies[6] == 5 and roundTrip.owned[1] == "crown" and roundTrip.custom.seats == 2)
 
 print(("\n%d passed, %d failed"):format(passed, failed))
-print(("%d players, %d clubs and %d nations big enough for questions"):format(#players, #bank.clubs, #bank.nations))
+print(
+	("%d players, %d clubs, %d nations and %d countries big enough for questions"):format(
+		#players,
+		#bank.clubs,
+		#bank.nations,
+		#bank.countries
+	)
+)
 if failed > 0 then
 	error("tests failed")
 end

@@ -194,6 +194,7 @@ export type Index = {
 	keys: { KeyItem },
 	byKey: { [string]: { number } },
 	byLength: { [number]: { KeyItem } }, -- keys grouped by length, so typo search stays fast on big lists
+	full: { [string]: { number } }, -- whole names only, e.g. "pepe" for Pepe
 }
 
 local function addKey(index: Index, key: string, id: number)
@@ -224,10 +225,13 @@ end
 	plus any aliases ("RVP").
 ]]
 function AnswerMatcher.buildIndex(entries: { { id: number, name: string, aliases: { string }? } }): Index
-	local index: Index = { keys = {}, byKey = {}, byLength = {} }
+	local index: Index = { keys = {}, byKey = {}, byLength = {}, full = {} }
 	for _, entry in entries do
 		local norm = AnswerMatcher.normalize(entry.name)
 		addKey(index, compact(norm), entry.id)
+		local fullKey = compact(norm)
+		index.full[fullKey] = index.full[fullKey] or {}
+		table.insert(index.full[fullKey], entry.id)
 		local words = string.split(norm, " ")
 		for start = 2, #words do
 			addKey(index, table.concat(words, "", start), entry.id)
@@ -262,6 +266,12 @@ function AnswerMatcher.lookup(index: Index, typed: string): (LookupKind, { numbe
 	end
 	local exact = index.byKey[key]
 	if exact then
+		-- Typing a player's whole name means that player, even when it is also
+		-- someone else's surname: "Pepe" is Pepe, not Nicolas Pépé.
+		local whole = index.full[key]
+		if #exact > 1 and whole and #whole == 1 then
+			return "exact", { whole[1] }
+		end
 		return "exact", table.clone(exact)
 	end
 	local maxTypos = AnswerMatcher.allowedTypos(#key)
@@ -337,6 +347,12 @@ function AnswerMatcher.identify(index: Index, typed: string, valid: { [number]: 
 	end
 	if #fitting == 1 then
 		return "match", fitting[1]
+	end
+	-- Typing a player's whole name means that player, even when it is also
+	-- someone else's surname: "Pepe" is Pepe, not Nicolas Pépé.
+	local whole = index.full[compact(AnswerMatcher.normalize(typed))]
+	if whole and #whole == 1 and (#fitting == 0 or table.find(fitting, whole[1])) then
+		return "match", whole[1]
 	end
 	return "ambiguous", nil
 end
