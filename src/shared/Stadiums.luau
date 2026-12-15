@@ -83,7 +83,7 @@ Stadiums.LIST = table.freeze({
 		name = "Harbourside Ground",
 		blurb = "A tight, noisy seaside ground. Four separate stands right on top of the pitch.",
 		capacity = "About 11,000 seats",
-		gamePassId = 0, -- TODO: paste your Game Pass ID here
+		gamePassId = 2126406266,
 		suggestedPrice = 149,
 	},
 	{
@@ -92,8 +92,8 @@ Stadiums.LIST = table.freeze({
 		name = "Foundry Park",
 		blurb = "A grand old city ground. A huge single-tier end behind a red-brick gabled front.",
 		capacity = "About 42,000 seats",
-		gamePassId = 0, -- TODO: paste your Game Pass ID here
-		suggestedPrice = 399,
+		gamePassId = 2123758742,
+		suggestedPrice = 349,
 	},
 	{
 		id = "crown",
@@ -101,7 +101,7 @@ Stadiums.LIST = table.freeze({
 		name = "Crown Hill Arena",
 		blurb = "A giant. A towering three-tier main stand and a vast single-tier end they call The Hill.",
 		capacity = "About 61,000 seats",
-		gamePassId = 0, -- TODO: paste your Game Pass ID here
+		gamePassId = 2125554966,
 		suggestedPrice = 999,
 	},
 } :: { Stadium })

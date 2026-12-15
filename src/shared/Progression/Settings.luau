@@ -92,8 +92,8 @@ local Settings = {
 		(see README.md).
 	]]
 	PASSES = {
-		vip = { id = 0, name = "VIP", robux = 199, perks = "Gold VIP title, +10% XP, a free hint every day" },
-		doubleCoins = { id = 0, name = "Double Coins", robux = 249, perks = "Earn twice the coins from every round" },
+		vip = { id = 2123561318, name = "VIP", robux = 199, perks = "Gold VIP title, +10% XP, a free hint every day" },
+		doubleCoins = { id = 2126244333, name = "Double Coins", robux = 249, perks = "Earn twice the coins from every round" },
 		extraStadiumSpace = {
 			id = 0,
 			name = "Extra Stadium Space",
