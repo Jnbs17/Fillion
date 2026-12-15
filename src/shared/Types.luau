@@ -5,7 +5,15 @@
 ]]
 
 export type Phase = "lobby" | "waiting" | "countdown" | "question" | "reveal" | "standings" | "roundEnd"
-export type Mode = "solo" | "online"
+export type Mode = "solo" | "online" | "ranked" | "daily"
+
+-- How a player looks in a match (from progression): level, title, kit colour.
+export type Look = {
+	level: number,
+	title: string?,
+	kit: string?, -- hex colour, e.g. "#C8FF2E"
+	vip: boolean?,
+}
 
 export type TableRow = {
 	userId: number,
@@ -16,6 +24,7 @@ export type TableRow = {
 	wins: number, -- rounds won this session (online)
 	answered: boolean, -- has locked in an answer this question
 	isWinner: boolean?,
+	look: Look?,
 }
 
 -- One player's answer, shown at the reveal.
@@ -50,6 +59,9 @@ export type State = {
 	winners: { string }?, -- roundEnd: who topped the table
 	best: number?, -- solo: your best round score this session
 	newBest: boolean?, -- solo: this round beat your best
+	hintUsed: boolean?, -- question: you've used your hint this round
+	skipUsed: boolean?, -- question: you've used your skip this round
+	rarestUsed: boolean?, -- question: you've used a Golden Answer this round
 }
 
 export type Verdict = "locked" | "suggest" | "unknown" | "ambiguous" | "closed" | "already" | "slow"
@@ -62,6 +74,6 @@ export type AnswerResult = {
 }
 
 -- Client -> server
-export type Action = "solo" | "online" | "leave"
+export type Action = "solo" | "online" | "ranked" | "daily" | "leave"
 
 return {}

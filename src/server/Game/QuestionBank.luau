@@ -144,9 +144,10 @@ end
 
 type Builder = (Bank, Random) -> Question?
 
-local BUILDERS: { { weight: number, build: Builder } } = {
+local BUILDERS: { { kind: string, weight: number, build: Builder } } = {
 	-- Name a player who has played for Arsenal
 	{
+		kind = "club",
 		weight = 5,
 		build = function(bank, rng)
 			local club = pick(bank.clubs, rng)
@@ -155,6 +156,7 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	},
 	-- Name a player from Brazil
 	{
+		kind = "nation",
 		weight = 3,
 		build = function(bank, rng)
 			local nation = pick(bank.nations, rng)
@@ -163,6 +165,7 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	},
 	-- Name a midfielder from Spain
 	{
+		kind = "nationPos",
 		weight = 2,
 		build = function(bank, rng)
 			local nation = pick(bank.nations, rng)
@@ -175,6 +178,7 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	},
 	-- Name a player from France who has played for Arsenal
 	{
+		kind = "clubNation",
 		weight = 2,
 		build = function(bank, rng)
 			local club = pick(bank.clubs, rng)
@@ -187,6 +191,7 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	},
 	-- Name a player who has played for both Chelsea and Real Madrid
 	{
+		kind = "twoClubs",
 		weight = 3,
 		build = function(bank, rng)
 			local a = pick(bank.clubs, rng)
@@ -207,6 +212,7 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	-- numbers can no longer change.
 	-- Name a retired international with fewer than 10 goals for their country
 	{
+		kind = "intlUnder",
 		weight = 2,
 		build = function(bank, rng)
 			local limit = pick({ 5, 10, 15 }, rng)
@@ -223,6 +229,7 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	},
 	-- Name a player who scored more than 40 goals for their country
 	{
+		kind = "intlOver",
 		weight = 2,
 		build = function(bank, rng)
 			local limit = pick({ 30, 40, 50 }, rng)
@@ -239,6 +246,7 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	},
 	-- Name a player from England who scored fewer than 10 goals for England
 	{
+		kind = "nationGoalsUnder",
 		weight = 2,
 		build = function(bank, rng)
 			local nation = pick(bank.nations, rng)
@@ -257,6 +265,7 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	},
 	-- Name a player with more than 100 caps
 	{
+		kind = "capsOver",
 		weight = 1,
 		build = function(bank, rng)
 			local limit = pick({ 100, 120 }, rng)
@@ -273,6 +282,7 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	},
 	-- Name a Ballon d'Or winner
 	{
+		kind = "ballonDor",
 		weight = 1,
 		build = function(bank, _rng)
 			return make("ballonDor", "bdo", "Name a Ballon d'Or winner", bank.ballonDor)
@@ -280,6 +290,7 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	},
 	-- Name a World Cup winner
 	{
+		kind = "worldCup",
 		weight = 1,
 		build = function(bank, _rng)
 			return make("worldCup", "wc", "Name a player who won the World Cup (up to 2022)", bank.worldCup)
@@ -287,6 +298,7 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	},
 	-- Name a goalkeeper who has played for Chelsea / a defender ...
 	{
+		kind = "clubPos",
 		weight = 1,
 		build = function(bank, rng)
 			local club = pick(bank.clubs, rng)
@@ -319,15 +331,22 @@ function QuestionBank.categoryOf(kind: string): string
 	return CATEGORY[kind] or "FOOTBALL"
 end
 
-local TOTAL_WEIGHT = 0
-for _, b in BUILDERS do
-	TOTAL_WEIGHT += b.weight
+-- `boosts` (optional) multiplies the weight of some kinds, for themed weeks:
+-- { worldCup = 4 } makes World Cup clues four times as likely.
+export type Boosts = { [string]: number }
+
+local function weightOf(b: { kind: string, weight: number }, boosts: Boosts?): number
+	return b.weight * (if boosts and boosts[b.kind] then boosts[b.kind] else 1)
 end
 
-local function pickBuilder(rng: Random): Builder
-	local roll = rng:NextNumber() * TOTAL_WEIGHT
+local function pickBuilder(rng: Random, boosts: Boosts?): Builder
+	local total = 0
 	for _, b in BUILDERS do
-		roll -= b.weight
+		total += weightOf(b, boosts)
+	end
+	local roll = rng:NextNumber() * total
+	for _, b in BUILDERS do
+		roll -= weightOf(b, boosts)
 		if roll <= 0 then
 			return b.build
 		end
@@ -337,16 +356,16 @@ end
 
 --[[
 	Make `count` different questions. Kinds are spread out so a round is not
-	seven club questions in a row.
+	seven club questions in a row. Keys in `avoid` are never used (for a skip).
 ]]
-function QuestionBank.makeRound(bank: Bank, count: number, rng: Random): { Question }
+function QuestionBank.makeRound(bank: Bank, count: number, rng: Random, boosts: Boosts?, avoid: { [string]: boolean }?): { Question }
 	local round: { Question } = {}
-	local usedKeys: { [string]: boolean } = {}
+	local usedKeys: { [string]: boolean } = table.clone(avoid or {})
 	local kindCount: { [string]: number } = {}
 	local attempts = 0
 	while #round < count and attempts < 2000 do
 		attempts += 1
-		local q = pickBuilder(rng)(bank, rng)
+		local q = pickBuilder(rng, boosts)(bank, rng)
 		if q and not usedKeys[q.key] and (kindCount[q.kind] or 0) < 2 then
 			usedKeys[q.key] = true
 			kindCount[q.kind] = (kindCount[q.kind] or 0) + 1
@@ -354,6 +373,26 @@ function QuestionBank.makeRound(bank: Bank, count: number, rng: Random): { Quest
 		end
 	end
 	return round
+end
+
+-- A hint for a clue: the position, nation and first letter of one right answer.
+-- e.g. "A midfielder from Spain, surname starts with X"
+function QuestionBank.hint(bank: Bank, q: Question, rng: Random): string
+	local pool: { number } = {}
+	for id in q.valid do
+		table.insert(pool, id)
+	end
+	table.sort(pool)
+	if #pool == 0 then
+		return "No hint for this one, sorry!"
+	end
+	local p = bank.players[pool[rng:NextInteger(1, #pool)]]
+	local words = string.split(p.name, " ")
+	local surname = words[#words]
+	local first = string.sub(surname, 1, (utf8.offset(surname, 2) or 2) - 1)
+	local position = POSITION_WORD[p.pos] or "player"
+	local article = if string.find(position, "^[aeiou]") then "An" else "A"
+	return `{article} {position} from {the(p.nation)}, surname starts with "{string.upper(first)}"`
 end
 
 -- A few right answers nobody gave, to show when time runs out.

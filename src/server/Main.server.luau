@@ -19,6 +19,8 @@ local PlayerData = require(script.Parent.Data.Players)
 local AnswerMatcher = require(script.Parent.Game.AnswerMatcher)
 local QuestionBank = require(script.Parent.Game.QuestionBank)
 local Match = require(script.Parent.Game.Match)
+local Progression = require(script.Parent.Progression.Service)
+local Calendar = require(ReplicatedStorage.Shared.Progression.Calendar)
 local StadiumService = require(script.Parent.StadiumService)
 local PlayerPrefs = require(script.Parent.PlayerPrefs)
 
@@ -53,6 +55,21 @@ local function setupStats(player: Player)
 	folder.Parent = player
 end
 
+-- Matches --------------------------------------------------------------------
+local onlineMatch: Match.Match? = nil
+local rankedMatch: Match.Match? = nil
+local matchOf: { [Player]: Match.Match } = {}
+
+local function lobbyState(): Types.State
+	return {
+		phase = "lobby",
+		round = 0,
+		question = 0,
+		questionsPerRound = Config.QUESTIONS_PER_ROUND,
+		rows = {},
+	}
+end
+
 local hooks: Match.Hooks = {
 	sendState = function(player, state)
 		Net.State:FireClient(player, state)
@@ -74,24 +91,33 @@ local hooks: Match.Hooks = {
 		end
 		return score
 	end,
+	-- progression: XP, streaks, ranked, events, looks (Progression/Service.luau)
+	onRoundStart = Progression.hooks.onRoundStart,
+	onRoundEnd = Progression.hooks.onRoundEnd,
+	onLeave = Progression.hooks.onLeave,
+	boosts = Progression.hooks.boosts,
+	look = Progression.hooks.look,
+	-- the Daily 7 is one round: send everyone back to the lobby after it
+	onFinished = function(_kind, players)
+		for _, player in players do
+			matchOf[player] = nil
+			Net.State:FireClient(player, lobbyState())
+		end
+	end,
 	onTrophy = function(player, tier)
 		StadiumService.addTrophy(player, tier)
 	end,
 }
 
--- Matches --------------------------------------------------------------------
-local onlineMatch: Match.Match? = nil
-local matchOf: { [Player]: Match.Match } = {}
+Progression.start({
+	matchOf = function(player)
+		return matchOf[player]
+	end,
+})
 
-local function lobbyState(): Types.State
-	return {
-		phase = "lobby",
-		round = 0,
-		question = 0,
-		questionsPerRound = Config.QUESTIONS_PER_ROUND,
-		rows = {},
-	}
-end
+-- Personal stadiums plug into progression (Visit buttons on the leaderboards)
+local StadiumBridge = require(script.Parent.Progression.StadiumBridge)
+StadiumBridge.register({ visit = StadiumService.visit, hasStadium = StadiumService.hasStadium })
 
 local function leave(player: Player)
 	local current = matchOf[player]
@@ -116,10 +142,38 @@ local function joinSolo(player: Player)
 	m:add(player)
 end
 
+local function joinRanked(player: Player)
+	local ok, reason = Progression.canJoin(player, "ranked")
+	if not ok then
+		Progression.notify(player, { kind = "error", title = reason or "Ranked isn't open yet" })
+		return
+	end
+	leave(player)
+	local m: Match.Match = rankedMatch or Match.new("ranked", bank, index, hooks)
+	rankedMatch = m
+	matchOf[player] = m
+	m:add(player)
+end
+
+-- The Daily 7: today's seven clues, the same for everyone, once a day.
+local function joinDaily(player: Player)
+	local ok, reason = Progression.canJoin(player, "daily")
+	if not ok then
+		Progression.notify(player, { kind = "error", title = reason or "Daily 7 isn't available" })
+		return
+	end
+	leave(player)
+	local m = Match.new("daily", bank, index, hooks, { seed = Calendar.dailySeed(os.time()), oneRound = true })
+	matchOf[player] = m
+	m:add(player)
+end
+
 -- Messages from players: never trust them -------------------------------------
 local ACTIONS: { [string]: (Player) -> () } = {
 	solo = joinSolo,
 	online = joinOnline,
+	ranked = joinRanked,
+	daily = joinDaily,
 	leave = function(player)
 		leave(player)
 		Net.State:FireClient(player, lobbyState())
@@ -134,6 +188,7 @@ Net.Request.OnServerEvent:Connect(function(player: Player, action: unknown)
 	if not handler or not Net.allow(player, "request", 3, 1) then
 		return
 	end
+	Progression.active(player)
 	handler(player)
 end)
 
@@ -152,6 +207,7 @@ Net.Submit.OnServerEvent:Connect(function(player: Player, text: unknown)
 	if (utf8.len(text) or math.huge) > Config.MAX_ANSWER_LENGTH then
 		return
 	end
+	Progression.active(player)
 	m:submit(player, text)
 end)
 
