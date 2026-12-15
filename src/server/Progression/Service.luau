@@ -888,7 +888,7 @@ function Service.start(options: StartOptions)
 	Passes.start()
 	Leaderboards.start()
 	Shop.start(grantProduct, function(player)
-		notify(player, { kind = "reward", title = "Thanks for your purchase!", body = "It's been added to your account." })
+		notify(player, { kind = "purchase", title = "Thanks for your purchase!", body = "It's been added to your account." })
 		push(player)
 	end)
 

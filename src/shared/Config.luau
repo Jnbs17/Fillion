@@ -65,6 +65,11 @@ local Config = {
 	-- pick one you're allowed to use (Roblox's own uploads are), right-click >
 	-- Copy Asset ID, and paste it here as "rbxassetid://123456".
 	WHISTLE_SOUND_ID = "",
+
+	-- Fanfare when someone buys something with Robux. Leave as "" for the
+	-- built-in one (coin clink, rising run and a sparkle, made from a Roblox
+	-- sound). To use your own, paste an audio id here as "rbxassetid://123456".
+	PURCHASE_SOUND_ID = "",
 }
 
 return table.freeze(Config)

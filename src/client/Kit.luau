@@ -392,18 +392,70 @@ function Kit.whistle()
 		return
 	end
 	task.spawn(function()
-		-- two short peeps, then a long trill: "peep-peep, preeeep"
-		local pattern = { { 3.1, 0.09 }, { 3.1, 0.14 }, { 3.0, 0.04 }, { 3.25, 0.04 }, { 3.0, 0.04 }, { 3.25, 0.04 }, { 3.0, 0.04 }, { 3.25, 0.04 }, { 3.0, 0.04 } }
-		for _, step in pattern do
+		-- One sharp, long referee blast: a fast warble (like the pea rattling
+		-- inside a real whistle) that rises a touch, holds, then cuts off.
+		local start = os.clock()
+		local length = 0.75
+		local high = false
+		while os.clock() - start < length do
+			local t = (os.clock() - start) / length
+			local base = 3.0 + math.min(t * 4, 1) * 0.25 -- quick rise, then hold
 			local s = ping:Clone()
-			s.PlaybackSpeed = step[1]
-			s.Volume = 0.35
+			s.PlaybackSpeed = base + (if high then 0.18 else 0)
+			s.Volume = if t < 0.1 then 0.25 + t * 2.5 else 0.5
 			s.Parent = SoundService
 			s:Play()
 			s.Ended:Once(function()
 				s:Destroy()
 			end)
-			task.wait(step[2])
+			high = not high
+			task.wait(0.03)
+		end
+	end)
+end
+
+-- Purchase fanfare: a coin "cha-ching", a rising run, a big chord and a
+-- sparkle tail. Uses Config.PURCHASE_SOUND_ID if set; otherwise it's built from
+-- the same built-in ping, so there's nothing to upload or license.
+function Kit.purchase()
+	if Config.PURCHASE_SOUND_ID ~= "" then
+		local s = make("Sound", { SoundId = Config.PURCHASE_SOUND_ID, Volume = 0.7, Parent = SoundService })
+		s:Play()
+		s.Ended:Once(function()
+			s:Destroy()
+		end)
+		return
+	end
+	local function note(speed: number, volume: number)
+		local s = ping:Clone()
+		s.PlaybackSpeed = speed
+		s.Volume = volume
+		s.Parent = SoundService
+		s:Play()
+		s.Ended:Once(function()
+			s:Destroy()
+		end)
+	end
+	task.spawn(function()
+		-- cha-ching: two bright coin clinks
+		note(2.6, 0.45)
+		task.wait(0.06)
+		note(3.3, 0.5)
+		task.wait(0.14)
+		-- rising run (a major arpeggio)
+		for _, speed in { 1.0, 1.26, 1.5, 2.0 } do
+			note(speed, 0.45)
+			task.wait(0.085)
+		end
+		-- the big chord, all at once
+		note(2.0, 0.6)
+		note(2.52, 0.5)
+		note(3.0, 0.5)
+		task.wait(0.12)
+		-- sparkle tail, fading out
+		for i = 1, 6 do
+			note(3.4 + math.random() * 0.8, 0.3 - i * 0.04)
+			task.wait(0.05)
 		end
 	end)
 end

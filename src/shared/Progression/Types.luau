@@ -84,7 +84,7 @@ export type Snapshot = {
 }
 
 export type Notice = {
-	kind: "levelUp" | "reward" | "streak" | "event" | "unlock" | "info" | "error" | "rating",
+	kind: "levelUp" | "reward" | "streak" | "event" | "unlock" | "info" | "error" | "rating" | "purchase",
 	title: string,
 	body: string?,
 	color: string?,

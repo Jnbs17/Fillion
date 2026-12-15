@@ -152,6 +152,13 @@ function Controller.start(ctx: Context): Api
 		end
 		MarketplaceService:PromptGamePassPurchase(player, id)
 	end
+	-- Fanfare for passes (VIP, Double Coins, stadiums). Developer products get
+	-- theirs from the server's "purchase" notice, once the item is granted.
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(who: Player, _passId: number, purchased: boolean)
+		if who == player and purchased then
+			Kit.purchase()
+		end
+	end)
 
 	-- Hub ------------------------------------------------------------------------------
 	local hub = Hub.build(gui, {
@@ -666,11 +673,14 @@ function Controller.start(ctx: Context): Api
 		info = T.text,
 		error = T.warn,
 		rating = T.violet,
+		purchase = T.gold,
 	}
 	NoticeEvent.OnClientEvent:Connect(function(n: PTypes.Notice)
 		local color = if n.color then Hub.color(n.color) else NOTICE_COLOR[n.kind] or T.text
 		toast(n.title, color, n.body)
-		if n.kind == "levelUp" then
+		if n.kind == "purchase" then
+			Kit.purchase()
+		elseif n.kind == "levelUp" then
 			Kit.sound("win")
 		elseif n.kind == "error" then
 			Kit.sound("bad")
