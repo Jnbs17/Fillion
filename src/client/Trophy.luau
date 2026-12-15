@@ -4,13 +4,13 @@
 
 	Original designs that get grander with every tier:
 
-	  1 League Two        small cup on a wooden block
-	  2 League One        + handles, two-step base
-	  3 Championship      + lid and a band of gems, black base with metal trim
-	  4 Premier League    + crown, marble steps, soft glow
-	  5 Europa League     + big handles, light rays, sparkles, gold plaque
-	  6 Champions League  + huge handles, laurel wreath, brighter rays
-	  7 World Cup         solid gold with orb and star, gold laurels,
+	  1 County Cup        small cup on a wooden block
+	  2 Regional Shield        + handles, two-step base
+	  3 Second Tier      + lid and a band of gems, black base with metal trim
+	  4 Top Flight    + crown, marble steps, soft glow
+	  5 Continental Shield     + big handles, light rays, sparkles, gold plaque
+	  6 Continental Cup  + huge handles, laurel wreath, brighter rays
+	  7 World Crown         solid gold with orb and star, gold laurels,
 	                      double rays, light beams, pulsing halo
 
 	Colours come from Config.TIERS. Trophy.build(tier, size) returns a Frame

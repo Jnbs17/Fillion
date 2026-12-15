@@ -363,7 +363,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 			label(top, "Max level. Legend.", 15, T.gold, F.body, 3)
 		end
 		local stats = row(top, 4, 56, 24)
-		for i, pair in { { "Rounds", s.stats.rounds }, { "Wins", s.stats.wins }, { "Right answers", s.stats.correct }, { "World Cup trophies", s.stats.worldCups }, { "Coins", s.coins } } do
+		for i, pair in { { "Rounds", s.stats.rounds }, { "Wins", s.stats.wins }, { "Right answers", s.stats.correct }, { "World Crown trophies", s.stats.worldCups }, { "Coins", s.coins } } do
 			local cell = make("Frame", { Size = UDim2.fromOffset(150, 56), BackgroundTransparency = 1, LayoutOrder = i, Parent = stats }, { Kit.list(Enum.FillDirection.Vertical, 2) })
 			label(cell, commas(pair[2] :: number), 24, T.lime, F.display, 1)
 			label(cell, pair[1] :: string, 13, T.muted, F.heading, 2)

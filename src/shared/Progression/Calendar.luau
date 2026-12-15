@@ -67,7 +67,7 @@ export type Event = {
 Calendar.EVENTS = {
 	{
 		id = "worldcup",
-		name = "World Cup Week",
+		name = "International Week",
 		blurb = "Nations and World Cup winners all week.",
 		emoji = "🌍",
 		color = "#FFCD46",
@@ -87,7 +87,7 @@ Calendar.EVENTS = {
 	},
 	{
 		id = "goldenboot",
-		name = "Golden Boot Week",
+		name = "Top Scorer Week",
 		blurb = "Goals, caps and the numbers behind the legends.",
 		emoji = "👟",
 		color = "#FF963C",

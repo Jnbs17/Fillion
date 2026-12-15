@@ -7,8 +7,8 @@
 	the points count in. Wrong answers get an empty shelf.
 
 	The rarer the answer, the bigger the trophy (Config.TIERS):
-	League Two -> League One -> Championship -> Premier League
-	-> Europa League -> Champions League -> World Cup
+	County Cup -> Regional Shield -> Second Tier -> Top Flight
+	-> Continental Shield -> Continental Cup -> World Crown
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

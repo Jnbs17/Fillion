@@ -7,7 +7,7 @@
 	stat  what counts towards it:
 	  rounds   finish a round (any mode)
 	  correct  a right answer
-	  rare     a Premier League trophy or rarer (tier 4+)
+	  rare     a Top Flight trophy or rarer (tier 4+)
 	  win      top the table online or in ranked
 	  daily    finish the Daily 7
 	  points   points scored
@@ -21,8 +21,8 @@ local POOL: { Challenge } = {
 	{ id = "rounds5", text = "Finish 5 rounds", stat = "rounds", goal = 5, coins = 90, xp = 90 },
 	{ id = "correct10", text = "Get 10 answers right", stat = "correct", goal = 10, coins = 60, xp = 60 },
 	{ id = "correct20", text = "Get 20 answers right", stat = "correct", goal = 20, coins = 100, xp = 100 },
-	{ id = "rare2", text = "Win 2 Premier League trophies or rarer", stat = "rare", goal = 2, coins = 80, xp = 80 },
-	{ id = "rare4", text = "Win 4 Premier League trophies or rarer", stat = "rare", goal = 4, coins = 120, xp = 120 },
+	{ id = "rare2", text = "Win 2 Top Flight trophies or rarer", stat = "rare", goal = 2, coins = 80, xp = 80 },
+	{ id = "rare4", text = "Win 4 Top Flight trophies or rarer", stat = "rare", goal = 4, coins = 120, xp = 120 },
 	{ id = "win1", text = "Top the table in an online round", stat = "win", goal = 1, coins = 80, xp = 80 },
 	{ id = "daily", text = "Finish today's Daily 7", stat = "daily", goal = 1, coins = 50, xp = 50 },
 	{ id = "points300", text = "Score 300 points", stat = "points", goal = 300, coins = 70, xp = 70 },

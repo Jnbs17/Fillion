@@ -19,13 +19,13 @@ local Config = {
 	-- Tiers go from most common (first) to rarest (last). Change names, points
 	-- or colours here; the trophy cabinet reads them.
 	TIERS = {
-		{ name = "League Two", points = 10, color = Color3.fromRGB(196, 132, 88) },
-		{ name = "League One", points = 15, color = Color3.fromRGB(176, 186, 200) },
-		{ name = "Championship", points = 25, color = Color3.fromRGB(120, 200, 255) },
-		{ name = "Premier League", points = 35, color = Color3.fromRGB(190, 120, 255) },
-		{ name = "Europa League", points = 50, color = Color3.fromRGB(255, 150, 60) },
-		{ name = "Champions League", points = 65, color = Color3.fromRGB(150, 210, 255) },
-		{ name = "World Cup", points = 80, color = Color3.fromRGB(255, 205, 70) },
+		{ name = "County Cup", points = 10, color = Color3.fromRGB(196, 132, 88) },
+		{ name = "Regional Shield", points = 15, color = Color3.fromRGB(176, 186, 200) },
+		{ name = "Second Tier", points = 25, color = Color3.fromRGB(120, 200, 255) },
+		{ name = "Top Flight", points = 35, color = Color3.fromRGB(190, 120, 255) },
+		{ name = "Continental Shield", points = 50, color = Color3.fromRGB(255, 150, 60) },
+		{ name = "Continental Cup", points = 65, color = Color3.fromRGB(150, 210, 255) },
+		{ name = "World Crown", points = 80, color = Color3.fromRGB(255, 205, 70) },
 	},
 
 	CABINET_SECONDS = 8, -- trophy cabinet reveal after each question
