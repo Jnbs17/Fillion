@@ -83,7 +83,7 @@ local Settings = {
 		hints_pack = { id = 0, name = "5 hints", hints = 5, robux = 25 },
 		skips_pack = { id = 0, name = "5 skips", skips = 5, robux = 25 },
 		golden_pack = { id = 0, name = "3 Golden Answers", rarest = 3, robux = 59 },
-		season_premium = { id = 0, name = "Season pass (premium)", premium = true, robux = 399 },
+		season_premium = { id = 0, name = "Season pass (premium)", premium = true, robux = 199 },
 	} :: { [string]: Product },
 
 	--[[

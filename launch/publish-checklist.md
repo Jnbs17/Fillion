@@ -73,7 +73,7 @@ Do this for **each row**:
 | [ ] | 5 hints | `hints_pack.png` | **25** | 5 hints: see the position, nation and first letter of a right answer. | `hints_pack` → `id` |
 | [ ] | 5 skips | `skips_pack.png` | **25** | 5 skips: swap a clue for a new one in solo play. | `skips_pack` → `id` |
 | [ ] | 3 Golden Answers | `golden_pack.png` | **59** | 3 Golden Answers: lock in the rarest right answer for a big trophy. | `golden_pack` → `id` |
-| [ ] | Season pass (premium) | `season_premium.png` | **399** | Unlock this season's premium track: extra rewards and exclusive cosmetics on every tier. | `season_premium` → `id` |
+| [ ] | Season pass (premium) | `season_premium.png` | **199** | Unlock this season's premium track: extra rewards and this season's themed kit, celebration and cabinet skin. A new season every 14 days. | `season_premium` → `id` |
 
 **Robux cosmetics**: IDs go in `src/shared/Progression/Catalog.luau`, in the `productId = 0` of the matching line (search the file for the id in brackets):
 
@@ -134,7 +134,7 @@ The prices are the ones already in the code, checked against what's normal on Ro
 - **Coins scale up**: 49 for 500, 129 for 1,500, 349 for 5,000. Bigger packs give more coins per Robux, which is what players expect.
 - **VIP 199 and Double Coins 249** sit in the usual 149–299 range for one-off perk passes.
 - **Stadiums 149 / 399 / 999** give a cheap entry, a mid option, and one big show-off item.
-- **Season pass 399** is a little above many Roblox games' 199–299. If few people buy it in the first season, try **299**.
+- **Season pass 199** every 14 days (about 400 Robux a month for someone who buys every season). Each season has its own theme and cosmetics, so it's a fresh reason to buy every two weeks.
 
 **Use the same price on the dashboard as in the table.** The shop in the Hub shows the price written in the code (`robux = …` in `Settings.luau` and `Catalog.luau`), not the price on Roblox. Roblox's buy pop-up always charges the dashboard price, so if the two differ, players see one price in the shop and another in the pop-up. To change a price later, change it in both places. Only the stadiums read their price straight from Roblox. Private servers have their own catch (see Part 5).
 
