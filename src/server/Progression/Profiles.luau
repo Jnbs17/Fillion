@@ -57,6 +57,17 @@ export type Data = {
 	inventory: { [string]: boolean },
 	equipped: { [string]: string },
 	receipts: { { id: string, at: number } },
+	-- tutorial, duels and friend invites (Social/Service.luau)
+	social: {
+		tutorialDone: boolean,
+		referredBy: number, -- who invited you (0 = nobody)
+		referralCounted: boolean, -- your inviter has been told you played a round
+		friends: { [string]: boolean }, -- friends you invited who paid out (userId as text)
+		rewardDay: number,
+		rewardedToday: number,
+		duels: number,
+		duelWins: number,
+	},
 }
 
 export type Profile = {
@@ -92,6 +103,16 @@ function Profiles.defaultData(): Data
 		inventory = inventory,
 		equipped = equipped,
 		receipts = {},
+		social = {
+			tutorialDone = false,
+			referredBy = 0,
+			referralCounted = false,
+			friends = {},
+			rewardDay = -1,
+			rewardedToday = 0,
+			duels = 0,
+			duelWins = 0,
+		},
 	}
 end
 

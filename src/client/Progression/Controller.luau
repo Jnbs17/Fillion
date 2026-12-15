@@ -45,7 +45,12 @@ export type Context = {
 	hudRoot: GuiObject,
 }
 
-function Controller.start(ctx: Context)
+export type Api = {
+	toast: (title: string, color: Color3?, body: string?) -> (),
+	openHub: (tab: string?) -> (),
+}
+
+function Controller.start(ctx: Context): Api
 	local player = Players.LocalPlayer
 	local gui = ctx.gui
 
@@ -626,7 +631,7 @@ function Controller.start(ctx: Context)
 		if newState.phase == "roundEnd" and prev.phase ~= "roundEnd" then
 			local won = false
 			for _, r in newState.rows do
-				if r.userId == player.UserId and r.isWinner and (newState.mode == "online" or newState.mode == "ranked") then
+				if r.userId == player.UserId and r.isWinner and newState.mode ~= "solo" and newState.mode ~= "daily" then
 					won = true
 				end
 			end
@@ -737,6 +742,14 @@ function Controller.start(ctx: Context)
 			task.wait(2)
 		end
 	end)
+
+	-- other screens (Social) share the toasts and the Hub
+	return {
+		toast = toast,
+		openHub = function(tab: string?)
+			hub.open(tab)
+		end,
+	}
 end
 
 return Controller

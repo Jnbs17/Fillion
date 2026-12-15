@@ -22,6 +22,8 @@
 	  online  everyone in the server who joins, starts at 2 players
 	  ranked  like online, but your rating moves (no hints or skips)
 	  daily   the Daily 7: one round, the same clues for everyone today
+	  party   a private game for a party of friends, rounds keep coming
+	  duel    1v1, one round. If one player leaves mid-duel, the other wins
 
 	Hints and skips (useHelper) are once per round each. The progression
 	code decides who may use them; this file only applies them.
@@ -62,7 +64,8 @@ export type Hooks = {
 	onRoundStart: ((kind: Types.Mode, players: { Player }) -> ())?,
 	onRoundEnd: ((kind: Types.Mode, results: { RoundResult }) -> ())?,
 	onLeave: ((kind: Types.Mode, player: Player, midRound: boolean) -> ())?,
-	onFinished: ((kind: Types.Mode, players: { Player }) -> ())?, -- a one-round match (Daily 7) is over
+	onFinished: ((kind: Types.Mode, players: { Player }) -> ())?, -- a one-round match (Daily 7, duel) is over
+	onForfeit: ((kind: Types.Mode, winner: Player, quitter: Player) -> ())?, -- a duel opponent left mid-round
 	boosts: (() -> QuestionBank.Boosts?)?, -- this week's themed question weights
 	look: ((Player) -> Types.Look?)?, -- level, title and kit colour shown with each row
 }
@@ -70,6 +73,8 @@ export type Hooks = {
 export type Options = {
 	seed: number?, -- same seed = same clues (Daily 7)
 	oneRound: boolean?, -- stop after one round
+	minPlayers: number?, -- players needed to start (default: 1 alone, Config.MIN_PLAYERS_ONLINE against others)
+	forfeit: boolean?, -- duels: leaving mid-round hands the win to whoever is left
 }
 
 type Member = {
@@ -121,9 +126,9 @@ type MatchData = {
 
 export type Match = typeof(setmetatable({} :: MatchData, Match))
 
--- Online and ranked are played against others; solo and daily on your own.
+-- Online, ranked, party and duel are played against others; solo and daily on your own.
 local function versus(kind: Types.Mode): boolean
-	return kind == "online" or kind == "ranked"
+	return kind == "online" or kind == "ranked" or kind == "party" or kind == "duel"
 end
 Match.versus = versus
 
@@ -205,9 +210,37 @@ function Match.remove(self: Match, player: Player)
 	self.members[player] = nil
 	if not versus(self.kind) then
 		self:stop()
+	elseif self.options.forfeit and self.alive then
+		-- a duel can't go on with one player: it's over
+		self:stop()
+		local left = next(self.members)
+		if left then
+			if midRound and self.hooks.onForfeit then
+				self.hooks.onForfeit(self.kind, left, player)
+			end
+			if self.hooks.onFinished then
+				self.hooks.onFinished(self.kind, { left })
+			end
+		end
 	else
 		self:broadcast()
 	end
+end
+
+-- Players needed before a round starts.
+function Match.minPlayers(self: Match): number
+	if self.options.minPlayers then
+		return self.options.minPlayers
+	end
+	return if versus(self.kind) then Config.MIN_PLAYERS_ONLINE else 1
+end
+
+function Match.isAlive(self: Match): boolean
+	return self.alive
+end
+
+function Match.has(self: Match, player: Player): boolean
+	return self.members[player] ~= nil
 end
 
 function Match.stop(self: Match)
@@ -261,7 +294,7 @@ function Match._stateFor(self: Match, member: Member, rows: { TableRow }): State
 		answersPossible = if showQuestion and q then q.count else nil,
 		endsAt = self.endsAt,
 		duration = self.duration,
-		needed = if self.phase == "waiting" then math.max(0, Config.MIN_PLAYERS_ONLINE - self:memberCount()) else nil,
+		needed = if self.phase == "waiting" then math.max(0, self:minPlayers() - self:memberCount()) else nil,
 		rows = rows,
 		myAnswer = if self.phase == "question" and member.answerId then self.bank.players[member.answerId].name else nil,
 		results = if self.phase == "reveal" then self.results else nil,
@@ -652,7 +685,7 @@ end
 
 function Match._run(self: Match)
 	while self.alive do
-		if versus(self.kind) and self:memberCount() < Config.MIN_PLAYERS_ONLINE then
+		if versus(self.kind) and self:memberCount() < self:minPlayers() then
 			if self.phase ~= "waiting" then
 				self.question = nil
 				self.questionNumber = 0

@@ -69,6 +69,25 @@ All Robux ids in `Settings.luau` and `Catalog.luau` are **0** for now. While an 
 
 Prices in the files are only suggestions shown until the id is set; the real price is whatever you set on the dashboard. Purchases are handled on the server (`Shop.luau`): each one is granted once, saved straight away, and only then confirmed to Roblox, so nobody loses or double-gets a purchase.
 
+## Tutorial, parties and duels
+
+Numbers live in [`src/shared/Social/Settings.luau`](src/shared/Social/Settings.luau).
+
+- **Tutorial.** Five quick cards (about 30 seconds): the clue, one answer + LOCK IN, typos and "Did you mean…?" + Confirm, trophies and rarity, and how to win. It opens by itself the first time someone plays, gives a one-off 50 coins, and the **?** button in the lobby opens it again. The last card has a **Play a practice round** button.
+- **Parties.** Press **PARTY** in the lobby. Make a party, invite people in this server (friends are listed first) or friends from Roblox. Up to 8 players. The leader presses **Start party game** for private rounds that keep coming, like online play. Hints and Golden Answers work; ranked rules don't apply.
+- **Duels.** Press **DUEL**. Challenge anyone in this server, or **Find an opponent** to be paired with someone else searching (you can play solo while you wait). One round, 1v1, best score wins; a tie is a draw. No helpers. Leaving mid-duel hands the other player the win. Your duels played and won are saved.
+- **Playing with friends pays.** A party or duel round with a Roblox friend earns **+10% XP**.
+- **Friend invites.** "Invite friends" opens Roblox's own invite prompt. When a friend joins from it:
+  - if they're brand new, they get a **welcome gift** (150 coins + a Golden Answer);
+  - once they've played a round with at least one right answer, **you** get 200 coins + a hint, wherever you are (even in another server or offline: it waits for you);
+  - 1, 3 and 5 friends unlock the **Captain** title, **Squad Teal** kit and **Talisman** title.
+  - Each friend only counts once, up to 25 friends and 5 a day, so alt accounts can't farm it. Who invited whom comes from Roblox itself (`GetJoinData().ReferredByPlayerId`), not from anything a player's screen sends.
+  - If they land in your server they get a pop-up to join your party (or your duel, if you sent a duel invite). If Roblox puts them in a different server, they get a **Join them** button that moves them to yours.
+
+**Show the reward on Roblox's invite screen (optional, after publishing).** Roblox can show an "invite reward" banner on its invite prompt. On the [Creator Dashboard](https://create.roblox.com/dashboard/creations) open the game, then *Engagement → Referral Rewards*, add a banner that says what the game really gives (e.g. "Your friend gets 150 coins. You get 200 coins when they play a round."), set the limit to 25, and publish it. The game must have been public for at least a day. Roblox's guide: [Friend invite rewards](https://create.roblox.com/docs/production/promotion/referral-system). If you change the rewards in `Settings.luau`, update the banner too, because it has to match.
+
+Invites and the friend list don't work in Studio's play-test (they need the live Roblox app). To test parties and duels in Studio, start **2 or 3 players** (see Step 3) and invite each other from the **People in this server** list.
+
 ---
 
 ## Getting it into Roblox Studio (beginner steps)
@@ -114,6 +133,8 @@ The code lives here as normal files. **Rojo** is a small tool that copies those 
 
 - **Solo:** press **Play** (F5). You see the lobby; click **PLAY SOLO**.
 - **Online with 2 players:** go to the **Test** tab, set *Clients and Servers* to **2 Players**, then click **Start**. Two game windows open: click **PLAY ONLINE** in both. Close them with **Cleanup** when done.
+- **Parties and duels:** start 2 or 3 players the same way. In one window press **PARTY → Invite** next to another player and accept the pop-up in their window, then **Start party game**. For a duel, press **DUEL → ⚔️ Duel** next to someone, or **Find an opponent** in two windows.
+- **Tutorial:** it opens on your first visit. In Studio without saving (see *Saving progress*) it opens every test; press **Skip** to get past it, or the **?** button to see it again.
 - The **Output** window (*View → Output*) should say `[Fillion] 162 players loaded`. Errors show up there in red.
 
 ### Step 3b: check it on phones and tablets
@@ -154,7 +175,7 @@ src/server/                 ServerScriptService.Server (players can't see this)
     Game/AnswerMatcher.luau matching typed answers to players
     Game/QuestionBank.luau  making the clues
     Game/Rarity.luau        how niche an answer is (which trophy it wins)
-    Game/Match.luau         rounds, scoring, solo, online, ranked and the Daily 7
+    Game/Match.luau         rounds, scoring, solo, online, ranked, Daily 7, party and duel
     Progression/            XP, streaks, ranked, events, season pass, shop
         Service.luau        the rules: rewards, buying, equipping, claiming
         Profiles.luau       safe saving (session lock, retries, autosave)
@@ -180,8 +201,16 @@ src/client/                 StarterPlayerScripts.Client
     Standings.luau          the leaderboard after each clue
     Progression/Hub.luau    the Hub: profile, daily, ranked, boards, shop, pass, locker
     Progression/Controller.luau  lobby bar, helpers, toasts, cosmetic effects
+    Social/Controller.luau  PARTY / DUEL / ? buttons, invite and challenge pop-ups
+    Social/Panel.luau       the Party, Duel and Invite friends screen
+    Social/Tutorial.luau    the 30-second how-to-play cards
+src/server/Social/          (in ServerScriptService.Server)
+    Service.luau            parties, duels, invites, invite rewards, the tutorial flag
+    Referrals.luau          invite rewards waiting for inviters in other servers
+src/shared/Social/          Settings.luau (numbers), Rules.luau (reward rules), Types.luau
 tests/run.luau              tests for the matcher, data and clues
 tests/progression.luau      tests for levels, ranked, events, season pass
+tests/social.luau           tests for invite rewards and their caps
 ```
 
 **Server-authoritative:** the answers never leave the server. A player's screen only sends what they typed; the server decides if it is right, keeps the score, and only tells screens what to show. Messages from players are type-checked and rate-limited.
@@ -204,4 +233,5 @@ The tests check the matcher, the player list and 200 sample rounds without openi
 ```
 luau tests/run.luau
 luau tests/progression.luau
+luau tests/social.luau
 ```

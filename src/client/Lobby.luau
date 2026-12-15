@@ -251,6 +251,8 @@ function Lobby.build(parent: Instance): Lobby
 		solo.Size = online.Size
 		layoutCard(online, onlineParts, compact)
 		layoutCard(solo, soloParts, compact)
+		-- phones: the session stats make room for the PARTY / DUEL row (Social/Controller.luau)
+		statsPill.Visible = not compact
 		statsPill.Size = UDim2.new(0, 0, 0, if compact then 38 else 44)
 		stats.Size = UDim2.fromOffset(0, if compact then 38 else 44)
 		stats.TextSize = if compact then 15 else 16
