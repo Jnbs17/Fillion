@@ -1,12 +1,21 @@
 --!strict
 --[[
-	Fillion starter player list.
+	Fillion player list.
 
 	Where this comes from
 	---------------------
-	Hand-compiled in December 2026 from Claude's football knowledge (training
-	data up to mid-2026), with spot checks against news reports for a few
-	retirement numbers. It is a STARTER list, not an official database.
+	Two parts, joined at the bottom of this file:
+
+	1. The hand-written list below (about 160 players). Compiled in December
+	   2026 from Claude's football knowledge, with spot checks against news
+	   reports. Players here always win: if a player is wrong in the big
+	   list, copy them here and fix them.
+	2. WikidataPlayers.luau: well over a thousand players made by
+	   tools/wikidata/build_players.py from Wikidata (free to reuse). Don't
+	   edit that file by hand; re-run the script to refresh it.
+
+	Also joined in here: Clubs.luau (which country each club plays in) and
+	SeasonStats.luau (this season's numbers, a dated snapshot).
 
 	What each field means
 	---------------------
@@ -24,6 +33,7 @@
 	          is why the stat questions only use them.
 	ballonDor Years the player won the Ballon d'Or (optional).
 	worldCup  Years the player was in a World Cup winning squad, up to 2022.
+	born      Birth year (optional; filled in from Wikidata for this list).
 	fame      How well known the player is, 1 to 5 (optional, see FAME below):
 	          1 = household name, 3 = known to most fans, 5 = deep cut.
 	          It decides how rare (and so how valuable) an answer is.
@@ -45,9 +55,28 @@ export type PlayerRecord = {
 	ballonDor: { number }?,
 	worldCup: { number }?,
 	fame: number?,
+	born: number?,
+	wd: string?, -- Wikidata id, e.g. "Q11571" (generated players only)
+	-- Filled in when the list loads, not written by hand:
+	countries: { string }?, -- countries the player's clubs play in
+	season: SeasonLine?, -- this season's stats, if in SeasonStats.luau
+}
+
+export type SeasonLine = {
+	apps: number?,
+	goals: number?,
+	cleanSheets: number?,
+	rating: number?,
 }
 
 local DATA_VERSION = "2026-12-15"
+
+-- Roblox finds the other data modules next to this one; the command-line
+-- test runner finds them by file path.
+local Generated = if script then require(script.Parent.WikidataPlayers) else require("./WikidataPlayers")
+local ClubCountries = if script then require(script.Parent.Clubs) else require("./Clubs")
+local SeasonStats = if script then require(script.Parent.SeasonStats) else require("./SeasonStats")
+local SeasonRatings = if script then require(script.Parent.SeasonRatings) else require("./SeasonRatings")
 
 local players: { PlayerRecord } = {
 	-- ENGLAND --------------------------------------------------------------
@@ -124,7 +153,7 @@ local players: { PlayerRecord } = {
 	-- GERMANY --------------------------------------------------------------
 	{ name = "Miroslav Klose", nation = "Germany", pos = "FWD", clubs = { "Kaiserslautern", "Werder Bremen", "Bayern Munich", "Lazio" }, intl = { caps = 137, goals = 71 }, worldCup = { 2014 } },
 	{ name = "Thomas Müller", nation = "Germany", pos = "FWD", clubs = { "Bayern Munich", "Vancouver Whitecaps" }, intl = { caps = 131, goals = 45 }, worldCup = { 2014 } },
-	{ name = "Manuel Neuer", nation = "Germany", pos = "GK", clubs = { "Schalke", "Bayern Munich" }, intl = { caps = 124, goals = 0 }, worldCup = { 2014 } },
+	{ name = "Manuel Neuer", nation = "Germany", pos = "GK", clubs = { "Schalke", "Bayern Munich" }, worldCup = { 2014 } }, -- came back for the 2026 World Cup (128 caps), so no stats
 	{ name = "Toni Kroos", nation = "Germany", pos = "MID", clubs = { "Bayern Munich", "Bayer Leverkusen", "Real Madrid" }, intl = { caps = 114, goals = 17 }, worldCup = { 2014 } },
 	{ name = "Philipp Lahm", nation = "Germany", pos = "DEF", clubs = { "Bayern Munich", "VfB Stuttgart" }, intl = { caps = 113, goals = 5 }, worldCup = { 2014 } },
 	{ name = "Bastian Schweinsteiger", nation = "Germany", pos = "MID", clubs = { "Bayern Munich", "Manchester United", "Chicago Fire" }, intl = { caps = 121, goals = 24 }, worldCup = { 2014 } },
@@ -233,6 +262,13 @@ local players: { PlayerRecord } = {
 	{ name = "Achraf Hakimi", nation = "Morocco", pos = "DEF", clubs = { "Real Madrid", "Borussia Dortmund", "Inter Milan", "Paris Saint-Germain" } },
 	{ name = "Sadio Mané", nation = "Senegal", pos = "FWD", clubs = { "Metz", "Red Bull Salzburg", "Southampton", "Liverpool", "Bayern Munich", "Al Nassr" } },
 	{ name = "Alexis Sánchez", nation = "Chile", pos = "FWD", clubs = { "Cobreloa", "Udinese", "Colo-Colo", "River Plate", "Barcelona", "Arsenal", "Manchester United", "Inter Milan", "Marseille", "Sevilla" } },
+
+	-- CURRENT PREMIER LEAGUE PLAYERS that Wikidata has no position or clubs
+	-- for (needed by SeasonStats.luau). Checked against Wikipedia, Dec 2026.
+	{ name = "Nicolas Jackson", nation = "Senegal", pos = "FWD", born = 2001, clubs = { "Mirandes", "Villarreal", "Chelsea", "Bayern Munich", "Aston Villa" }, fame = 3 },
+	{ name = "Thierno Barry", nation = "France", pos = "FWD", born = 2002, clubs = { "Beveren", "Basel", "Villarreal", "Everton" }, fame = 4 },
+	{ name = "Alysson", nation = "Brazil", pos = "FWD", born = 2006, clubs = { "Gremio", "Aston Villa" }, fame = 5 },
+	{ name = "Bart Verbruggen", nation = "Netherlands", pos = "GK", born = 2002, clubs = { "Anderlecht", "Brighton & Hove Albion" }, fame = 4 },
 }
 
 --[[
@@ -412,9 +448,60 @@ local FAME: { [string]: number } = {
 
 for _, p in players do
 	p.fame = p.fame or FAME[p.name] or 3
+	p.born = p.born or Generated.bornByName[p.name]
+end
+
+-- Join the big generated list (hand-written players are already left out of it).
+local handCount = #players
+for _, p in Generated.players :: { any } do
+	table.insert(players, p :: PlayerRecord)
+end
+
+-- Countries each player has played club football in.
+for _, p in players do
+	local seen: { [string]: boolean } = {}
+	local list: { string } = {}
+	for _, club in p.clubs do
+		local country = ClubCountries[club]
+		if country and not seen[country] then
+			seen[country] = true
+			table.insert(list, country)
+		end
+	end
+	p.countries = list
+end
+
+-- This season's numbers.
+local byName: { [string]: PlayerRecord } = {}
+for _, p in players do
+	byName[p.name] = p
+end
+local unknownSeason: { string } = {}
+for name, line in SeasonStats.players :: { [string]: SeasonLine } do
+	local p = byName[name]
+	if p then
+		p.season = table.clone(line)
+	else
+		table.insert(unknownSeason, name)
+	end
+end
+for name, rating in SeasonRatings.ratings do
+	local p = byName[name]
+	if p then
+		p.season = p.season or {}
+		;(p.season :: SeasonLine).rating = rating
+	else
+		table.insert(unknownSeason, name)
+	end
 end
 
 return {
 	version = DATA_VERSION,
 	players = players,
+	handCount = handCount,
+	source = Generated.source,
+	clubCountries = ClubCountries,
+	-- Names in SeasonStats.luau / SeasonRatings.luau that match no player
+	-- (the tests list them).
+	unknownSeasonNames = unknownSeason,
 }

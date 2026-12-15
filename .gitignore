@@ -9,3 +9,7 @@ sourcemap.json
 *.lock
 
 .DS_Store
+
+# Data builder downloads
+tools/wikidata/cache/
+__pycache__/
