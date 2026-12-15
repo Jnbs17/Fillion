@@ -79,11 +79,11 @@ local Settings = {
 	PRODUCTS = {
 		coins_small = { id = 0, name = "Bag of coins", coins = 500, robux = 49 },
 		coins_medium = { id = 0, name = "Crate of coins", coins = 1500, robux = 129 },
-		coins_large = { id = 0, name = "Vault of coins", coins = 5000, robux = 349 },
-		hints_pack = { id = 0, name = "5 hints", hints = 5, robux = 25 },
-		skips_pack = { id = 0, name = "5 skips", skips = 5, robux = 25 },
-		golden_pack = { id = 0, name = "3 Golden Answers", rarest = 3, robux = 59 },
-		season_premium = { id = 0, name = "Season pass (premium)", premium = true, robux = 199 },
+		coins_large = { id = 3746446200, name = "Vault of coins", coins = 5000, robux = 349 },
+		hints_pack = { id = 3746446371, name = "5 hints", hints = 5, robux = 25 },
+		skips_pack = { id = 3746446528, name = "5 skips", skips = 5, robux = 25 },
+		golden_pack = { id = 3746446699, name = "3 Golden Answers", rarest = 3, robux = 59 },
+		season_premium = { id = 3746446911, name = "Season pass (premium)", premium = true, robux = 199 },
 	} :: { [string]: Product },
 
 	--[[
