@@ -77,8 +77,8 @@ local Settings = {
 		Price is a suggestion; you set the real price on the Creator Dashboard.
 	]]
 	PRODUCTS = {
-		coins_small = { id = 0, name = "Bag of coins", coins = 500, robux = 49 },
-		coins_medium = { id = 0, name = "Crate of coins", coins = 1500, robux = 129 },
+		coins_small = { id = 3746445792, name = "Bag of coins", coins = 500, robux = 49 },
+		coins_medium = { id = 3746446007, name = "Crate of coins", coins = 1500, robux = 129 },
 		coins_large = { id = 3746446200, name = "Vault of coins", coins = 5000, robux = 349 },
 		hints_pack = { id = 3746446371, name = "5 hints", hints = 5, robux = 25 },
 		skips_pack = { id = 3746446528, name = "5 skips", skips = 5, robux = 25 },
