@@ -33,6 +33,23 @@ export type Hud = {
 	tick: () -> (),
 }
 
+local MODE_LABEL: { [string]: string } = {
+	solo = "SOLO",
+	online = "ONLINE",
+	ranked = "RANKED",
+	daily = "DAILY 7",
+}
+
+-- A kit colour from progression ("#C8FF2E"), or nil if missing or bad.
+local function kitColor(row: Types.TableRow): Color3?
+	local hex = row.look and row.look.kit
+	if not hex then
+		return nil
+	end
+	local ok, color = pcall(Color3.fromHex, hex)
+	return if ok then color else nil
+end
+
 local function timerColor(fraction: number): Color3
 	if fraction > 0.5 then
 		return T.lime
@@ -419,7 +436,7 @@ function Hud.build(parent: Instance): Hud
 				BackgroundTransparency = if row.isWinner then 0 else 0.25,
 				LayoutOrder = rank,
 				Parent = strip,
-			}, { Kit.corner(20), Kit.stroke(if isMe then T.lime else T.line, if isMe then 2 else 1, if isMe then 0 else 0.88) })
+			}, { Kit.corner(20), Kit.stroke(if isMe then T.lime else (kitColor(row) or T.line), if isMe then 2 else 1, if isMe then 0 elseif kitColor(row) then 0.4 else 0.88) })
 			local av = Kit.avatar(row.userId, row.name, 48, ringColor)
 			av.AnchorPoint = Vector2.new(0.5, 0)
 			av.Position = UDim2.new(0.5, 0, 0, 10)
@@ -429,9 +446,14 @@ function Hud.build(parent: Instance): Hud
 				Kit.corner().Parent = tick
 			end
 			local textColor = if row.isWinner then T.ink else T.text
-			Kit.text({ Text = row.name, FontFace = F.bodyBold, TextSize = 15, TextColor3 = textColor, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Position = UDim2.fromOffset(6, 62), Size = UDim2.new(1, -12, 0, 18), Parent = cardFrame })
+			if row.look and not row.isWinner then
+				-- level badge (VIPs get gold), top left in solo, under the rank online
+				local versusMode = s.mode == "online" or s.mode == "ranked"
+				Kit.text({ Text = `Lv{row.look.level}`, FontFace = F.heading, TextSize = 11, TextColor3 = if row.look.vip then T.gold else T.muted, Position = UDim2.fromOffset(10, if versusMode then 24 else 8), Size = UDim2.fromOffset(40, 14), Parent = cardFrame })
+			end
+			Kit.text({ Text = row.name, FontFace = F.bodyBold, TextSize = 15, TextColor3 = if row.isWinner then textColor else (kitColor(row) or textColor), TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Position = UDim2.fromOffset(6, 62), Size = UDim2.new(1, -12, 0, 18), Parent = cardFrame })
 			Kit.text({ Text = `{row.score} pts`, FontFace = F.heading, TextSize = 14, TextColor3 = if row.isWinner then T.ink else T.lime, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 82), Size = UDim2.new(1, 0, 0, 18), Parent = cardFrame })
-			if s.mode == "online" then
+			if s.mode == "online" or s.mode == "ranked" then
 				Kit.text({ Text = `#{rank}`, FontFace = F.heading, TextSize = 13, TextColor3 = if row.isWinner then T.ink else T.muted, Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(30, 16), Parent = cardFrame })
 				if row.wins > 0 then
 					Kit.text({ Text = `🏆{row.wins}`, TextSize = 13, TextColor3 = textColor, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 8), Size = UDim2.fromOffset(40, 16), Parent = cardFrame })
@@ -493,13 +515,14 @@ function Hud.build(parent: Instance): Hud
 	local function render(s: Types.State, myUserId: number, prev: Types.State)
 		me = myUserId
 		current = s
-		local mode = if s.mode == "solo" then "SOLO" else "ONLINE"
+		local mode = MODE_LABEL[s.mode or "online"] or "ONLINE"
 		roundLabel.Text = if s.round > 0 then `{mode}  ·  ROUND {s.round}` else mode
 		renderPips(s)
 		renderStrip(s)
 
 		local inCard = s.phase == "question"
-		local newQuestion = s.phase == "question" and (prev.phase ~= "question" or prev.question ~= s.question)
+		-- (a skip swaps the clue without changing its number)
+		local newQuestion = s.phase == "question" and (prev.phase ~= "question" or prev.question ~= s.question or prev.prompt ~= s.prompt)
 		local newReveal = s.phase == "reveal" and prev.phase ~= "reveal"
 		local newPhase = s.phase ~= prev.phase
 
@@ -536,7 +559,7 @@ function Hud.build(parent: Instance): Hud
 				if not wasLocked then
 					Kit.pop(lockedZone, 0.9)
 				end
-				if s.mode == "solo" then
+				if s.mode == "solo" or s.mode == "daily" then
 					lockedWait.Text = "Revealing…"
 				else
 					local done, total = answeredCount(s)
@@ -581,12 +604,19 @@ function Hud.build(parent: Instance): Hud
 
 		if s.phase == "waiting" then
 			local needed = s.needed or 1
-			showOverlay("ONLINE", "Waiting for players", `Need {needed} more player{if needed == 1 then "" else "s"} to kick off. Invite a friend, or warm up in solo.`, false, true)
+			showOverlay(MODE_LABEL[s.mode or "online"] or "ONLINE", "Waiting for players", `Need {needed} more player{if needed == 1 then "" else "s"} to kick off. Invite a friend, or warm up in solo.`, false, true)
 		elseif s.phase == "roundEnd" then
 			if newPhase then
 				Kit.clear(podium)
 			end
-			if s.mode == "solo" then
+			if s.mode == "daily" then
+				local score = if s.rows[1] then s.rows[1].score else 0
+				showOverlay("DAILY 7 DONE", `{score} points`, "Same clues for everyone today. See how you rank on the Daily leaderboard, and come back tomorrow to keep your streak.", false, false)
+				if newPhase then
+					confetti(60)
+					Kit.sound("win")
+				end
+			elseif s.mode == "solo" then
 				local score = if s.rows[1] then s.rows[1].score else 0
 				showOverlay(
 					if s.newBest then "NEW BEST!" else "FULL TIME",

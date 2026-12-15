@@ -42,6 +42,11 @@ local gui = Kit.make("ScreenGui", {
 local lobby = Lobby.build(gui)
 local hud = Hud.build(gui)
 
+-- Levels, streaks, the Hub, shop, helpers and cosmetics (Progression/Controller.luau)
+task.spawn(function()
+	require(script.Parent.Progression.Controller).start({ gui = gui, lobbyRoot = lobby.root, hudRoot = hud.root })
+end)
+
 local state: Types.State = { phase = "lobby", round = 0, question = 0, questionsPerRound = Config.QUESTIONS_PER_ROUND, rows = {} }
 
 -- Camera: slow drift around the floodlit stadium ------------------------------

@@ -27,6 +27,43 @@ Roblox football trivia game. Name players who fit each clue across 7-question ro
 
 All the timings and rules live in [`src/shared/Config.luau`](src/shared/Config.luau).
 
+## Progression, ranked and the shop
+
+Everything here is saved between visits (see *Saving progress* below). Numbers live in [`src/shared/Progression/Settings.luau`](src/shared/Progression/Settings.luau).
+
+- **XP and levels.** Every round earns XP: more for right answers, more again for rarer trophies, plus a bonus for winning. Levels unlock titles, kits, celebrations, answer effects and cabinet skins (`Catalog.luau`, `level = n`). A round only counts if you got at least one answer right, so nobody can farm XP by standing still.
+- **Coins.** Earned from every round, spent on cosmetics and helpers in the shop.
+- **Daily 7.** Seven clues, the same for everyone that day (UTC), one try each, no helpers. Finishing it keeps your **streak** going: longer streaks pay more coins, and every 7th day gives a free hint. There's a Daily 7 leaderboard too.
+- **Daily challenges.** Three small goals a day ("Get 10 answers right"), paid out automatically.
+- **Themed weekly events.** One runs every week (World Cup Week, Derby Day, Golden Boot Week, Around the World, Legends Week, Positions Week). Its clue types come up more often, XP is boosted, and finishing 10 rounds that week wins a **limited title**. Edit them in `Calendar.luau`.
+- **Leaderboards.** This week's points, today's Daily 7 and ranked rating, each **global** or **friends**. Weekly boards reset Monday 00:00 UTC.
+- **Ranked.** Opens at level 5. Online rounds where your rating moves (Elo, like chess), with divisions named after the trophy tiers, from Sunday League to World Cup. No hints or skips. Leaving a round early costs rating. Off in private servers. Ratings ease halfway back to 1000 each season.
+- **Season pass.** 8-week seasons with 30 tiers. All XP counts. Every tier has a free reward; the premium track (bought with Robux) adds more, including exclusive cosmetics.
+- **Cosmetics.** Titles, kits (your name colour in matches), celebrations (when you win), answer effects (when you lock in) and trophy cabinet skins. Equip them in the Hub's **Locker**.
+- **Helpers.** A **hint** (position, nation and first letter of a right answer; solo and online) and a **skip** (a new clue; solo only), each once per round. Never in Ranked or the Daily 7.
+- **Game passes.** VIP (gold title, +10% XP, a free hint a day), Double Coins. Extra Stadium Space is ready but hidden until stadiums support it.
+- **Stadium visits.** Leaderboard rows get a **Visit** button once personal stadiums are plugged in (`src/server/Progression/StadiumBridge.luau`).
+
+In the lobby, your level, coins and streak are top right, with the **HUB** button. The Daily 7, Ranked and Shop buttons sit under the two play cards.
+
+### Saving progress
+
+Progress is saved in a DataStore named `FillionProfile_v1`. The save code (`Profiles.luau`) locks each save to one server at a time so joining a new server can't roll you back, retries when Roblox's DataStores hiccup, autosaves every minute, and saves everyone when a server shuts down.
+
+**To test saving in Studio:** publish the place once, then *Home → Game Settings → Security → Enable Studio Access to API Services*. Without it the game still runs, but progress resets each test and the Output says so.
+
+### Selling things for Robux
+
+All Robux ids in `Settings.luau` and `Catalog.luau` are **0** for now. While an id is 0 the shop shows "Not on sale yet" and nothing can be bought. To put something on sale:
+
+1. Publish the game, then open it on the [Creator Dashboard](https://create.roblox.com/dashboard/creations).
+2. **Game passes** (bought once): under *Monetization → Passes*, create one each for VIP, Double Coins (and later Extra Stadium Space), set it on sale with a price, and copy its **ID** into `PASSES` in `Settings.luau`. Roblox's guide: [Passes](https://create.roblox.com/docs/production/monetization/passes).
+3. **Developer products** (bought again and again): under *Monetization → Developer Products*, create one for each coin pack, the hint and skip packs and the season pass premium, and copy each **ID** into `PRODUCTS` in `Settings.luau`. The Robux cosmetics (Galaxy Kit, Ticker Tape, Lightning, Neon Arcade, Roof Fireworks) are developer products too: put their ids in `productId` in `Catalog.luau`. Roblox's guide: [Developer Products](https://create.roblox.com/docs/production/monetization/developer-products).
+4. **Private servers** aren't a pass: switch them on and set a monthly price in the dashboard. Roblox's guide: [Private servers](https://create.roblox.com/docs/production/monetization/private-servers).
+5. Save, sync, publish. Test purchases in Studio are free and don't charge you.
+
+Prices in the files are only suggestions shown until the id is set; the real price is whatever you set on the dashboard. Purchases are handled on the server (`Shop.luau`): each one is granted once, saved straight away, and only then confirmed to Roblox, so nobody loses or double-gets a purchase.
+
 ---
 
 ## Getting it into Roblox Studio (beginner steps)
@@ -95,7 +132,19 @@ src/server/                 ServerScriptService.Server (players can't see this)
     Game/AnswerMatcher.luau matching typed answers to players
     Game/QuestionBank.luau  making the clues
     Game/Rarity.luau        how niche an answer is (which trophy it wins)
-    Game/Match.luau         rounds, scoring, solo and online
+    Game/Match.luau         rounds, scoring, solo, online, ranked and the Daily 7
+    Progression/            XP, streaks, ranked, events, season pass, shop
+        Service.luau        the rules: rewards, buying, equipping, claiming
+        Profiles.luau       safe saving (session lock, retries, autosave)
+        Leaderboards.luau   weekly, Daily 7 and ranked, global and friends
+        Shop.luau           Robux purchases (ProcessReceipt)
+        Passes.luau         game pass ownership
+        StadiumBridge.luau  where personal stadiums plug in
+src/shared/Progression/     progression settings anyone can read
+    Settings.luau           XP, coins, streak rewards, Robux ids and prices
+    Catalog.luau            every cosmetic and how to get it
+    Calendar.luau           days, weeks, seasons and the weekly events
+    Levels.luau, Ranked.luau, Challenges.luau, SeasonPass.luau
 src/client/                 StarterPlayerScripts.Client
     Main.client.luau        wires the screens to the server, camera
     Kit.luau                colours, fonts, buttons, animations, sounds
@@ -104,7 +153,10 @@ src/client/                 StarterPlayerScripts.Client
     Cabinet.luau            the trophy cabinet reveal after each clue
     Trophy.luau             draws the seven trophies (grander each tier)
     Standings.luau          the leaderboard after each clue
+    Progression/Hub.luau    the Hub: profile, daily, ranked, boards, shop, pass, locker
+    Progression/Controller.luau  lobby bar, helpers, toasts, cosmetic effects
 tests/run.luau              tests for the matcher, data and clues
+tests/progression.luau      tests for levels, ranked, events, season pass
 ```
 
 **Server-authoritative:** the answers never leave the server. A player's screen only sends what they typed; the server decides if it is right, keeps the score, and only tells screens what to show. Messages from players are type-checked and rate-limited.
@@ -126,4 +178,5 @@ The tests check the matcher, the player list and 200 sample rounds without openi
 
 ```
 luau tests/run.luau
+luau tests/progression.luau
 ```

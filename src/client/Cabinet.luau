@@ -27,6 +27,32 @@ local CABINET_HEIGHT = 340
 local CASE_TOP = Color3.fromRGB(24, 29, 42)
 local CASE_BOTTOM = Color3.fromRGB(8, 10, 16)
 
+-- Cabinet skins (cosmetics): every built cabinet follows the equipped skin.
+type Skinnable = { body: UIGradient, led: UIGradient }
+local built: { Skinnable } = {}
+local skin: { top: Color3, bottom: Color3, led: Color3? } = { top = CASE_TOP, bottom = CASE_BOTTOM, led = nil }
+
+local function applySkin(target: Skinnable)
+	target.body.Color = ColorSequence.new(skin.top, skin.bottom)
+	local accent = skin.led
+	target.led.Color = if accent
+		then ColorSequence.new({ ColorSequenceKeypoint.new(0, accent), ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(1, accent) })
+		else ColorSequence.new({
+			ColorSequenceKeypoint.new(0, T.violet),
+			ColorSequenceKeypoint.new(0.33, T.lime),
+			ColorSequenceKeypoint.new(0.67, T.mint),
+			ColorSequenceKeypoint.new(1, T.violet),
+		})
+end
+
+-- led = nil keeps the standard rainbow strip.
+function Cabinet.setSkin(top: Color3, bottom: Color3, led: Color3?)
+	skin = { top = top, bottom = bottom, led = led }
+	for _, target in built do
+		applySkin(target)
+	end
+end
+
 export type Cabinet = {
 	root: CanvasGroup,
 	play: (results: { Types.RevealRow }, prompt: string, examples: { string }, myUserId: number, onBigWin: (tier: number) -> ()) -> (),
@@ -88,7 +114,7 @@ function Cabinet.build(parent: Instance): Cabinet
 		Parent = root,
 	}, {
 		Kit.corner(26),
-		make("UIGradient", { Rotation = 90, Color = ColorSequence.new(CASE_TOP, CASE_BOTTOM) }),
+		make("UIGradient", { Name = "Body", Rotation = 90, Color = ColorSequence.new(CASE_TOP, CASE_BOTTOM) }),
 		Kit.stroke(T.line, 1, 0.85),
 		Kit.pad(16),
 	})
@@ -103,6 +129,9 @@ function Cabinet.build(parent: Instance): Cabinet
 	local ledGradient = Kit.gradient({ T.violet, T.lime, T.mint, T.violet }, 0)
 	ledGradient.Parent = led
 	Kit.shimmer(ledGradient, 2.5)
+	local skinnable: Skinnable = { body = frame:FindFirstChild("Body") :: UIGradient, led = ledGradient }
+	table.insert(built, skinnable)
+	applySkin(skinnable)
 	local shelves = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = frame }, {
 		Kit.list(Enum.FillDirection.Horizontal, 10, { HorizontalAlignment = Enum.HorizontalAlignment.Center }),
 	})

@@ -17,6 +17,15 @@
 	Typing a name we don't know, or a surname that fits several players,
 	doesn't use up your answer: you're asked to try again.
 
+	Modes:
+	  solo    just you, rounds keep coming
+	  online  everyone in the server who joins, starts at 2 players
+	  ranked  like online, but your rating moves (no hints or skips)
+	  daily   the Daily 7: one round, the same clues for everyone today
+
+	Hints and skips (useHelper) are once per round each. The progression
+	code decides who may use them; this file only applies them.
+
 	All decisions happen here on the server. Screens only get told what to show.
 ]]
 
@@ -33,11 +42,34 @@ type State = Types.State
 type TableRow = Types.TableRow
 type AnswerResult = Types.AnswerResult
 
+-- How each player did in a round, for XP, streaks, ranked and so on.
+export type RoundResult = {
+	player: Player,
+	score: number,
+	correct: number,
+	tiers: { number }, -- the trophy tier of each right answer
+	won: boolean, -- topped the table (online / ranked)
+	rank: number,
+	players: number, -- how many were in the round
+}
+
 export type Hooks = {
 	sendState: (Player, State) -> (),
 	sendResult: (Player, AnswerResult) -> (),
 	onRoundWin: (Player) -> (), -- online: add a win to the player's stats
 	onSoloScore: (Player, number) -> number, -- solo: record a score, returns best
+	-- Optional extras used by progression (all may be nil):
+	onRoundStart: ((kind: Types.Mode, players: { Player }) -> ())?,
+	onRoundEnd: ((kind: Types.Mode, results: { RoundResult }) -> ())?,
+	onLeave: ((kind: Types.Mode, player: Player, midRound: boolean) -> ())?,
+	onFinished: ((kind: Types.Mode, players: { Player }) -> ())?, -- a one-round match (Daily 7) is over
+	boosts: (() -> QuestionBank.Boosts?)?, -- this week's themed question weights
+	look: ((Player) -> Types.Look?)?, -- level, title and kit colour shown with each row
+}
+
+export type Options = {
+	seed: number?, -- same seed = same clues (Daily 7)
+	oneRound: boolean?, -- stop after one round
 }
 
 type Member = {
@@ -51,6 +83,10 @@ type Member = {
 	best: number,
 	newBest: boolean,
 	joinedAt: number,
+	correct: number, -- this round
+	tiers: { number }, -- this round
+	hintUsed: boolean,
+	skipUsed: boolean,
 }
 
 local Match = {}
@@ -76,17 +112,27 @@ type MatchData = {
 	winners: { string }?,
 	winnerIds: { [number]: boolean },
 	joinCounter: number,
+	options: Options,
+	questionDeadline: number, -- os.clock() when the open question closes
+	roundKeys: { [string]: boolean }, -- questions used this round
 }
 
 export type Match = typeof(setmetatable({} :: MatchData, Match))
 
-function Match.new(kind: Types.Mode, bank: QuestionBank.Bank, index: AnswerMatcher.Index, hooks: Hooks): Match
+-- Online and ranked are played against others; solo and daily on your own.
+local function versus(kind: Types.Mode): boolean
+	return kind == "online" or kind == "ranked"
+end
+Match.versus = versus
+
+function Match.new(kind: Types.Mode, bank: QuestionBank.Bank, index: AnswerMatcher.Index, hooks: Hooks, options: Options?): Match
+	local opts: Options = options or {}
 	local data: MatchData = {
 		kind = kind,
 		bank = bank,
 		index = index,
 		hooks = hooks,
-		rng = Random.new(),
+		rng = if opts.seed then Random.new(opts.seed) else Random.new(),
 		members = {},
 		alive = true,
 		phase = "waiting",
@@ -101,6 +147,9 @@ function Match.new(kind: Types.Mode, bank: QuestionBank.Bank, index: AnswerMatch
 		winners = nil,
 		winnerIds = {},
 		joinCounter = 0,
+		options = opts,
+		questionDeadline = 0,
+		roundKeys = {},
 	}
 	local self = setmetatable(data, Match)
 	task.spawn(function()
@@ -133,6 +182,10 @@ function Match.add(self: Match, player: Player)
 		best = 0,
 		newBest = false,
 		joinedAt = self.joinCounter,
+		correct = 0,
+		tiers = {},
+		hintUsed = false,
+		skipUsed = false,
 	}
 	self:broadcast()
 end
@@ -141,8 +194,12 @@ function Match.remove(self: Match, player: Player)
 	if not self.members[player] then
 		return
 	end
+	local midRound = self.phase == "countdown" or self.phase == "question" or self.phase == "reveal" or self.phase == "standings"
+	if self.hooks.onLeave then
+		self.hooks.onLeave(self.kind, player, midRound)
+	end
 	self.members[player] = nil
-	if self.kind == "solo" then
+	if not versus(self.kind) then
 		self:stop()
 	else
 		self:broadcast()
@@ -180,6 +237,7 @@ function Match._rows(self: Match): { TableRow }
 			wins = m.wins,
 			answered = m.answerId ~= nil,
 			isWinner = if self.phase == "roundEnd" and self.winnerIds[m.player.UserId] then true else nil,
+			look = if self.hooks.look then self.hooks.look(m.player) else nil,
 		})
 	end
 	return rows
@@ -207,6 +265,8 @@ function Match._stateFor(self: Match, member: Member, rows: { TableRow }): State
 		winners = if self.phase == "roundEnd" then self.winners else nil,
 		best = if self.kind == "solo" then member.best else nil,
 		newBest = if self.kind == "solo" and self.phase == "roundEnd" then member.newBest else nil,
+		hintUsed = if self.phase == "question" then member.hintUsed else nil,
+		skipUsed = if self.phase == "question" then member.skipUsed else nil,
 	}
 end
 
@@ -281,6 +341,51 @@ function Match.submit(self: Match, player: Player, typed: string)
 	self:broadcast() -- everyone sees that this player has answered (not what)
 end
 
+--[[
+	Use a hint or a skip (once per round each). Whether this player may (mode,
+	tokens) is checked by the caller first. Returns ok and a message.
+	  hint  shows the position, nation and first letter of a right answer
+	  skip  solo only: swaps the clue for a new one with a fresh timer
+]]
+function Match.useHelper(self: Match, player: Player, helper: string): (boolean, string)
+	local member = self.members[player]
+	local q = self.question
+	if not member or self.phase ~= "question" or not q then
+		return false, "Helpers work while a clue is open"
+	end
+	if member.answerId then
+		return false, "You've already answered this clue"
+	end
+	if helper == "hint" then
+		if member.hintUsed then
+			return false, "One hint per round"
+		end
+		member.hintUsed = true
+		self:broadcast()
+		return true, QuestionBank.hint(self.bank, q, self.rng)
+	elseif helper == "skip" then
+		if self.kind ~= "solo" then
+			return false, "Skips are for solo rounds"
+		end
+		if member.skipUsed then
+			return false, "One skip per round"
+		end
+		local boosts = if self.hooks.boosts then self.hooks.boosts() else nil
+		local fresh = QuestionBank.makeRound(self.bank, 1, self.rng, boosts, self.roundKeys)[1]
+		if not fresh then
+			return false, "No other clue available"
+		end
+		member.skipUsed = true
+		self.roundKeys[fresh.key] = true
+		self.question = fresh
+		self.questionStarted = os.clock()
+		self.questionDeadline = os.clock() + Config.QUESTION_SECONDS
+		self:_setPhase("question", Config.QUESTION_SECONDS)
+		return true, "New clue!"
+	end
+	return false, "Unknown helper"
+end
+
 -- Score the clue that just closed: each right answer gets a trophy tier.
 function Match._scoreQuestion(self: Match, q: QuestionBank.Question)
 	local players = self.bank.players
@@ -305,7 +410,7 @@ function Match._scoreQuestion(self: Match, q: QuestionBank.Question)
 	end
 
 	local tiers = Config.TIERS
-	local online = self.kind == "online"
+	local online = versus(self.kind)
 	local results: { Types.RevealRow } = {}
 	local given: { [number]: boolean } = {}
 	for _, m in sortedMembers(self.members) do
@@ -321,6 +426,8 @@ function Match._scoreQuestion(self: Match, q: QuestionBank.Question)
 			points = tiers[tier].points
 			m.score += points
 			m.gained = points
+			m.correct += 1
+			table.insert(m.tiers, tier)
 		end
 		table.insert(results, {
 			userId = m.player.UserId,
@@ -348,6 +455,17 @@ function Match._playRound(self: Match): boolean
 		m.previousRank = nil
 		m.newBest = false
 		m.answerId = nil
+		m.correct = 0
+		m.tiers = {}
+		m.hintUsed = false
+		m.skipUsed = false
+	end
+	if self.hooks.onRoundStart then
+		local list = {}
+		for player in self.members do
+			table.insert(list, player)
+		end
+		self.hooks.onRoundStart(self.kind, list)
 	end
 
 	self.questionNumber = 0
@@ -357,7 +475,12 @@ function Match._playRound(self: Match): boolean
 		return false
 	end
 
-	local questions = QuestionBank.makeRound(self.bank, Config.QUESTIONS_PER_ROUND, self.rng)
+	local boosts = if self.hooks.boosts then self.hooks.boosts() else nil
+	local questions = QuestionBank.makeRound(self.bank, Config.QUESTIONS_PER_ROUND, self.rng, boosts)
+	self.roundKeys = {}
+	for _, q in questions do
+		self.roundKeys[q.key] = true
+	end
 	for i, q in questions do
 		self.questionNumber = i
 		self.question = q
@@ -366,17 +489,20 @@ function Match._playRound(self: Match): boolean
 			m.answerId = nil
 		end
 		self.questionStarted = os.clock()
+		self.questionDeadline = os.clock() + Config.QUESTION_SECONDS
 		self:_setPhase("question", Config.QUESTION_SECONDS)
-		if not self:_wait(Config.QUESTION_SECONDS, function()
-			return self:_everyoneAnswered()
-		end) then
+		-- (a skip can move the deadline and swap the clue)
+		while self.alive and os.clock() < self.questionDeadline and not self:_everyoneAnswered() do
+			task.wait(0.1)
+		end
+		if not self.alive then
 			return false
 		end
 		if self:_everyoneAnswered() and not self:_wait(Config.ALL_ANSWERED_PAUSE) then
 			return false
 		end
 
-		self:_scoreQuestion(q)
+		self:_scoreQuestion(self.question or q)
 		self:_setPhase("reveal", Config.CABINET_SECONDS)
 		if not self:_wait(Config.CABINET_SECONDS) then
 			return false
@@ -409,7 +535,7 @@ function Match._playRound(self: Match): boolean
 		if top > 0 and m.score == top then
 			table.insert(winners, player.DisplayName)
 			self.winnerIds[player.UserId] = true
-			if self.kind == "online" then
+			if versus(self.kind) then
 				m.wins += 1
 				self.hooks.onRoundWin(player)
 			end
@@ -421,13 +547,29 @@ function Match._playRound(self: Match): boolean
 	end
 	table.sort(winners)
 	self.winners = winners
+	if self.hooks.onRoundEnd then
+		local results: { RoundResult } = {}
+		local ranked = sortedMembers(self.members)
+		for rank, m in ranked do
+			table.insert(results, {
+				player = m.player,
+				score = m.score,
+				correct = m.correct,
+				tiers = m.tiers,
+				won = versus(self.kind) and self.winnerIds[m.player.UserId] == true,
+				rank = rank,
+				players = #ranked,
+			})
+		end
+		self.hooks.onRoundEnd(self.kind, results)
+	end
 	self:_setPhase("roundEnd", Config.ROUND_END_SECONDS)
 	return self:_wait(Config.ROUND_END_SECONDS)
 end
 
 function Match._run(self: Match)
 	while self.alive do
-		if self.kind == "online" and self:memberCount() < Config.MIN_PLAYERS_ONLINE then
+		if versus(self.kind) and self:memberCount() < Config.MIN_PLAYERS_ONLINE then
 			if self.phase ~= "waiting" then
 				self.question = nil
 				self.questionNumber = 0
@@ -439,6 +581,15 @@ function Match._run(self: Match)
 			end
 		elseif not self:_playRound() then
 			break
+		elseif self.options.oneRound then
+			self.alive = false
+			if self.hooks.onFinished then
+				local list = {}
+				for player in self.members do
+					table.insert(list, player)
+				end
+				self.hooks.onFinished(self.kind, list)
+			end
 		end
 	end
 end
