@@ -7,7 +7,20 @@ Roblox football trivia game. Name players who fit each clue across 7-question ro
 - A **round** is 7 clues, like *"Name a player who has played for Arsenal"*, *"Name a defender from Brazil"* or *"Name a retired international with fewer than 10 goals for their country"*.
 - **One answer per clue.** Type a player and lock it in. You have 30 seconds, and the clue ends early as soon as everyone has answered.
 - A name we don't recognise, or a surname that fits two players ("Ronaldo" on a Real Madrid clue), doesn't use up your answer: you're asked to try again.
-- Then everyone's answers are revealed. A right answer scores **100**, plus up to **50** for answering fast, plus **50** online if nobody else named the same player.
+- Then the **trophy cabinet** opens: every answer is revealed and each right answer wins a trophy. The more niche the answer, the bigger the trophy:
+
+  | Trophy | Points |
+  | --- | --- |
+  | League Two (most common) | 10 |
+  | League One | 15 |
+  | Championship | 25 |
+  | Premier League | 35 |
+  | Europa League | 50 |
+  | Champions League | 65 |
+  | World Cup (rarest) | 80 |
+
+  How niche an answer is comes from the player's fame in the list (1 = household name, 5 = deep cut), how obscure they are next to the other right answers to that clue, and online, whether other players gave the same answer. See `src/server/Game/Rarity.luau`. The trophies are original drawings, not the real ones.
+- After every clue a **leaderboard** shows the points so far this round.
 - **Online:** whoever is top of the table after clue 7 gets **1 win** (ties all get one). Online rounds start when 2 people are in.
 - **Solo:** same clues, just you. Your best round score is kept for the session.
 - Answers forgive capital letters, accents (`mbappe` is fine), spaces, a typo or two, and surnames only (`Haaland`).
@@ -81,12 +94,16 @@ src/server/                 ServerScriptService.Server (players can't see this)
     Data/Players.luau       the player list (add players here)
     Game/AnswerMatcher.luau matching typed answers to players
     Game/QuestionBank.luau  making the clues
+    Game/Rarity.luau        how niche an answer is (which trophy it wins)
     Game/Match.luau         rounds, scoring, solo and online
 src/client/                 StarterPlayerScripts.Client
     Main.client.luau        wires the screens to the server, camera
     Kit.luau                colours, fonts, buttons, animations, sounds
     Lobby.luau              the title screen
-    Hud.luau                clue card, answers, player strip, podium
+    Hud.luau                clue card, player strip, countdown, podium
+    Cabinet.luau            the trophy cabinet reveal after each clue
+    Trophy.luau             draws the seven trophies
+    Standings.luau          the leaderboard after each clue
 tests/run.luau              tests for the matcher, data and clues
 ```
 
@@ -100,6 +117,7 @@ tests/run.luau              tests for the matcher, data and clues
 - **Clubs** are clubs a player has *played for*, loans included. That never stops being true, but transfers after the 2025 summer window may be missing.
 - **Goal and cap numbers** are only stored for players whose **international career is over**, because those can't change any more. That's why the stat clues say "retired international".
 - A clue is only used if at least 3–4 players in the list fit it, and only clubs with 6+ players and countries with 6+ players get their own clues.
+- **Fame** (1 to 5) is set for every player in the `FAME` table at the bottom of the file. New players count as 3 unless you add them there.
 - A player who isn't in the list is rejected with "Not in our player list", even if they'd fit. The fix is adding more players: copy a line, change it, save.
 
 ## Running the tests

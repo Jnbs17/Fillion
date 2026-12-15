@@ -3,8 +3,9 @@
 	Hud: the in-game screen.
 
 	  top bar        leave button, round + question dots, timer
-	  clue card      category, clue, timer bar, then one of:
-	                   answer box  -> locked-in card -> everyone's answers
+	  clue card      category, clue, timer bar, answer box -> locked-in card
+	  cabinet        trophy cabinet reveal after each clue (Cabinet.luau)
+	  leaderboard    points so far after each clue (Standings.luau)
 	  player strip   avatars along the bottom, sorted by points, with a
 	                 green ring once someone has answered
 	  overlays       waiting for players, countdown, full-time podium
@@ -15,6 +16,8 @@ local Workspace = game:GetService("Workspace")
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
 local Kit = require(script.Parent.Kit)
+local Cabinet = require(script.Parent.Cabinet)
+local Standings = require(script.Parent.Standings)
 local T, F, make = Kit.Theme, Kit.Fonts, Kit.make
 
 local Hud = {}
@@ -226,18 +229,6 @@ function Hud.build(parent: Instance): Hud
 	local lockedName = Kit.text({ Text = "", FontFace = F.display, TextSize = 30, Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 36), TextTruncate = Enum.TextTruncate.AtEnd, Parent = lockedZone })
 	local lockedWait = Kit.text({ Text = "", TextSize = 15, TextColor3 = T.muted, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.6, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Right, Parent = lockedZone })
 
-	-- zone 3: reveal
-	local revealZone = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 7, Visible = false, Parent = card }, {
-		Kit.list(Enum.FillDirection.Vertical, 8),
-	})
-	local revealList = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1, Parent = revealZone }, {
-		Kit.list(Enum.FillDirection.Vertical, 6),
-	})
-	local alsoLabel = Kit.text({ Text = "ALSO RIGHT", FontFace = F.heading, TextSize = 13, TextColor3 = T.muted, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 2, Parent = revealZone })
-	local alsoChips = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 3, Parent = revealZone }, {
-		Kit.list(Enum.FillDirection.Horizontal, 6, { Wraps = true }),
-	})
-
 	-- PLAYER STRIP --------------------------------------------------------------
 	local strip = make("ScrollingFrame", {
 		Name = "Players",
@@ -335,6 +326,9 @@ function Hud.build(parent: Instance): Hud
 		Parent = countdown,
 	})
 
+	local cabinet = Cabinet.build(root)
+	local standings = Standings.build(root)
+
 	local confettiLayer = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true, Parent = root })
 
 	-- toast for answer feedback
@@ -402,7 +396,7 @@ function Hud.build(parent: Instance): Hud
 
 	local function renderPips(s: Types.State)
 		for i, pip in pipFrames do
-			local done = i < s.question or (i == s.question and s.phase == "reveal") or s.phase == "roundEnd"
+			local done = i < s.question or (i == s.question and (s.phase == "reveal" or s.phase == "standings")) or s.phase == "roundEnd"
 			local now = i == s.question and s.phase == "question"
 			Kit.tween(pip, 0.25, {
 				BackgroundColor3 = if done then T.lime elseif now then T.text else T.line,
@@ -443,52 +437,6 @@ function Hud.build(parent: Instance): Hud
 		end
 	end
 
-	local function revealRow(order: number, r: Types.RevealRow)
-		local isMe = r.userId == me
-		local row = make("Frame", {
-			Size = UDim2.new(1, 0, 0, 56),
-			BackgroundColor3 = if r.correct then T.good else T.panel2,
-			BackgroundTransparency = if r.correct then 0.85 else 0.2,
-			LayoutOrder = order,
-			Parent = revealList,
-		}, { Kit.corner(14), Kit.stroke(if r.correct then T.good else T.line, if isMe then 2 else 1, if isMe then 0 else 0.5), Kit.pad(8, 12) })
-		local av = Kit.avatar(r.userId, r.name, 40)
-		av.Parent = row
-		Kit.text({ Text = r.name, FontFace = F.bodyBold, TextSize = 13, TextColor3 = T.muted, Position = UDim2.fromOffset(52, 0), Size = UDim2.new(1, -200, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Parent = row })
-		Kit.text({
-			Text = r.answer or "No answer",
-			FontFace = F.heading,
-			TextSize = 19,
-			TextColor3 = if r.answer then T.text else T.muted,
-			Position = UDim2.fromOffset(52, 16),
-			Size = UDim2.new(1, -200, 0, 24),
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			TextWrapped = false,
-			Parent = row,
-		})
-		local right = make("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(150, 40), BackgroundTransparency = 1, Parent = row }, {
-			Kit.list(Enum.FillDirection.Horizontal, 6, { HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center }),
-		})
-		if r.unique then
-			local c = Kit.chip("UNIQUE", T.mint)
-			c.LayoutOrder = 1
-			c.Parent = right
-		end
-		Kit.text({
-			Text = if r.correct then `+{r.points}` else "✗",
-			FontFace = F.display,
-			TextSize = 22,
-			TextColor3 = if r.correct then T.good else T.bad,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, 30),
-			TextWrapped = false,
-			LayoutOrder = 2,
-			Parent = right,
-		})
-		Kit.pop(row, 0.92)
-	end
-
 	local function podiumColumn(order: number, place: number, row: Types.TableRow)
 		local heights = { 120, 90, 70 }
 		local col = make("Frame", { Size = UDim2.fromOffset(130, 220), BackgroundTransparency = 1, LayoutOrder = order, Parent = podium })
@@ -524,10 +472,9 @@ function Hud.build(parent: Instance): Hud
 		Kit.show(overlay, true)
 	end
 
-	local function setZone(zone: "input" | "locked" | "reveal")
+	local function setZone(zone: "input" | "locked")
 		inputZone.Visible = zone == "input"
 		lockedZone.Visible = zone == "locked"
-		revealZone.Visible = zone == "reveal"
 	end
 
 	local function answeredCount(s: Types.State): (number, number)
@@ -548,7 +495,7 @@ function Hud.build(parent: Instance): Hud
 		renderPips(s)
 		renderStrip(s)
 
-		local inCard = s.phase == "question" or s.phase == "reveal"
+		local inCard = s.phase == "question"
 		local newQuestion = s.phase == "question" and (prev.phase ~= "question" or prev.question ~= s.question)
 		local newReveal = s.phase == "reveal" and prev.phase ~= "reveal"
 		local newPhase = s.phase ~= prev.phase
@@ -595,45 +542,31 @@ function Hud.build(parent: Instance): Hud
 			else
 				setZone("input")
 			end
-		elseif s.phase == "reveal" then
-			setZone("reveal")
-			if newReveal then
-				Kit.clear(revealList)
-				-- Show up to 4 answers (always including yours) so the card fits the screen.
-				local all = s.results or {}
-				local results: { Types.RevealRow } = {}
-				for i = 1, math.min(4, #all) do
-					results[i] = all[i]
-				end
-				local mine: Types.RevealRow? = nil
-				for _, r in all do
-					if r.userId == me then
-						mine = r
-					end
-				end
-				if mine and #all > 4 and not table.find(results, mine) then
-					results[4] = mine
-				end
-				for i, r in results do
-					task.delay((i - 1) * 0.12, function()
-						if current.phase == "reveal" then
-							revealRow(i, r)
-						end
-					end)
-					if r.userId == me then
-						Kit.sound(if r.correct then "good" else "bad")
-					end
-				end
-				Kit.clear(alsoChips)
-				local examples = s.examples or {}
-				alsoLabel.Visible = #examples > 0
-				for i, name in examples do
-					local c = Kit.chip(name, T.text)
-					c.LayoutOrder = i
-					c.Parent = alsoChips
-				end
-			end
 		end
+
+		-- trophy cabinet after each clue
+		if s.phase == "reveal" then
+			if newReveal then
+				cabinet.play(s.results or {}, s.prompt or "", s.examples or {}, me, function(tier)
+					confetti(if tier >= #Config.TIERS then 120 else 50)
+					Kit.sound("win")
+				end)
+			end
+		else
+			cabinet.hide()
+		end
+
+		-- leaderboard after each clue
+		if s.phase == "standings" then
+			if newPhase then
+				standings.play(s.rows, `After clue {s.question} of {s.questionsPerRound}`, me)
+			end
+		else
+			standings.hide()
+		end
+
+		-- the player strip is only needed while answering
+		strip.Visible = s.phase == "question" or s.phase == "countdown" or s.phase == "waiting"
 
 		-- overlays
 		if s.phase == "countdown" then

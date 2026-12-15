@@ -32,6 +32,7 @@ end
 local AnswerMatcher = require("../src/server/Game/AnswerMatcher")
 local QuestionBank = require("../src/server/Game/QuestionBank")
 local PlayerData = require("../src/server/Data/Players")
+local Rarity = require("../src/server/Game/Rarity")
 
 local passed, failed = 0, 0
 local function check(name: string, ok: boolean, detail: string?)
@@ -138,6 +139,41 @@ for _, p in players do
 	-- every player must be findable by their full name
 	local ids = AnswerMatcher.candidates(index, p.name)
 	check("findable " .. p.name, #ids == 1 and players[ids[1]].name == p.name)
+end
+
+-- rarity ----------------------------------------------------------------------
+local function fameOf(id: number): number
+	return players[id].fame or 3
+end
+for _, p in players do
+	check("fame set " .. p.name, p.fame ~= nil and p.fame >= 1 and p.fame <= 5)
+end
+local argentina = {}
+for id, p in players do
+	if p.nation == "Argentina" then
+		argentina[id] = true
+	end
+end
+local function tierFor(name: string, valid, same: number, correct: number, online: boolean): number
+	local id = idByName[name]
+	return Rarity.tier(Rarity.score(fameOf(id), Rarity.relative(fameOf, valid, id), same, correct, online), 7)
+end
+local messiTier = tierFor("Lionel Messi", argentina, 1, 1, false)
+local mascheranoTier = tierFor("Javier Mascherano", argentina, 1, 1, false)
+check("Messi is the common answer for Argentina", messiTier == 1, tostring(messiTier))
+check("Mascherano is rarer than Messi", mascheranoTier > messiTier, tostring(mascheranoTier))
+local englandMid = {}
+for id, p in players do
+	if p.nation == "England" and p.pos == "MID" then
+		englandMid[id] = true
+	end
+end
+check("Gareth Barry is a top-tier deep cut", tierFor("Gareth Barry", englandMid, 1, 1, false) >= 6)
+check("sharing an answer lowers its tier", tierFor("Javier Mascherano", argentina, 3, 3, true) < mascheranoTier)
+check("unique answer online never lowers tier", tierFor("Javier Mascherano", argentina, 1, 3, true) >= mascheranoTier)
+for n = 0, 10 do
+	local t = Rarity.tier(n / 10, 7)
+	check("tier in range", t >= 1 and t <= 7)
 end
 
 -- questions -----------------------------------------------------------------

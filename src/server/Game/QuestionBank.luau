@@ -21,6 +21,7 @@ type PlayerRecord = {
 	intl: { caps: number, goals: number }?,
 	ballonDor: { number }?,
 	worldCup: { number }?,
+	fame: number?,
 }
 
 export type Question = {

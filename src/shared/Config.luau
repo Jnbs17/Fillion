@@ -9,16 +9,27 @@ local Config = {
 
 	QUESTION_SECONDS = 30, -- time to answer; ends early once everyone has answered
 	ALL_ANSWERED_PAUSE = 1, -- short beat after the last answer before the reveal
-	REVEAL_SECONDS = 7, -- shows everyone's answers
 	ROUND_END_SECONDS = 10, -- how long the final table stays up
 	COUNTDOWN_SECONDS = 4, -- "Round starts in..." before a round
 
 	MIN_PLAYERS_ONLINE = 2, -- an online round needs this many players
 
-	-- Scoring. Each player gets ONE answer per question.
-	POINTS_CORRECT = 100, -- a right answer
-	SPEED_BONUS_MAX = 50, -- extra for answering fast (falls to 0 by the end of the timer)
-	UNIQUE_BONUS = 50, -- online: extra if nobody else gave the same right answer
+	-- Scoring. Each player gets ONE answer per question. A right answer wins a
+	-- trophy: the more niche the answer, the bigger the trophy and the points.
+	-- Tiers go from most common (first) to rarest (last). Change names, points
+	-- or colours here; the trophy cabinet reads them.
+	TIERS = {
+		{ name = "League Two", points = 10, color = Color3.fromRGB(196, 132, 88) },
+		{ name = "League One", points = 15, color = Color3.fromRGB(176, 186, 200) },
+		{ name = "Championship", points = 25, color = Color3.fromRGB(120, 200, 255) },
+		{ name = "Premier League", points = 35, color = Color3.fromRGB(190, 120, 255) },
+		{ name = "Europa League", points = 50, color = Color3.fromRGB(255, 150, 60) },
+		{ name = "Champions League", points = 65, color = Color3.fromRGB(150, 210, 255) },
+		{ name = "World Cup", points = 80, color = Color3.fromRGB(255, 205, 70) },
+	},
+
+	CABINET_SECONDS = 8, -- trophy cabinet reveal after each question
+	STANDINGS_SECONDS = 4, -- leaderboard after each question
 
 	EXAMPLES_SHOWN = 6, -- right answers shown at the reveal that nobody gave
 

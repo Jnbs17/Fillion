@@ -2,16 +2,17 @@
 --[[
 	Match: one game in progress, solo or online.
 
-	A round is Config.QUESTIONS_PER_ROUND questions. Each player gets ONE
-	answer per question. The question ends when the timer runs out, or as soon
-	as every player has answered. Then everyone's answers are revealed:
+	A round is Config.QUESTIONS_PER_ROUND clues. Each player gets ONE answer
+	per clue. The clue ends when the timer runs out, or as soon as every
+	player has answered. Then:
 
-	  right answer   Config.POINTS_CORRECT
-	  + speed bonus  up to Config.SPEED_BONUS_MAX, less the longer you took
-	  + unique bonus Config.UNIQUE_BONUS (online) if nobody else said the same player
+	  1. trophy cabinet: everyone's answers are revealed. A right answer wins
+	     a trophy; the more niche the answer, the bigger the trophy and the
+	     points (Config.TIERS, see Rarity.luau for how niche is measured)
+	  2. leaderboard: points so far this round
 
-	After the last question, whoever is top of the table wins the round and
-	gets 1 win (ties all get one).
+	After the last clue, whoever is top of the table wins the round and gets
+	1 win (ties all get one).
 
 	Typing a name we don't know, or a surname that fits several players,
 	doesn't use up your answer: you're asked to try again.
@@ -26,6 +27,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local AnswerMatcher = require(script.Parent.AnswerMatcher)
 local QuestionBank = require(script.Parent.QuestionBank)
+local Rarity = require(script.Parent.Rarity)
 
 type State = Types.State
 type TableRow = Types.TableRow
@@ -41,6 +43,8 @@ export type Hooks = {
 type Member = {
 	player: Player,
 	score: number,
+	gained: number,
+	previousRank: number?,
 	wins: number,
 	answerId: number?, -- the player they locked in this question
 	answeredAfter: number, -- seconds into the question when they answered
@@ -121,6 +125,8 @@ function Match.add(self: Match, player: Player)
 	self.members[player] = {
 		player = player,
 		score = 0,
+		gained = 0,
+		previousRank = nil,
 		wins = 0,
 		answerId = nil,
 		answeredAfter = 0,
@@ -169,6 +175,8 @@ function Match._rows(self: Match): { TableRow }
 			userId = m.player.UserId,
 			name = m.player.DisplayName,
 			score = m.score,
+			gained = m.gained,
+			previousRank = m.previousRank,
 			wins = m.wins,
 			answered = m.answerId ~= nil,
 			isWinner = if self.phase == "roundEnd" and self.winnerIds[m.player.UserId] then true else nil,
@@ -273,9 +281,20 @@ function Match.submit(self: Match, player: Player, typed: string)
 	self:broadcast() -- everyone sees that this player has answered (not what)
 end
 
--- Score the question that just closed and build the reveal list.
+-- Score the clue that just closed: each right answer gets a trophy tier.
 function Match._scoreQuestion(self: Match, q: QuestionBank.Question)
-	-- How many people gave each right answer (for the unique bonus)
+	local players = self.bank.players
+	local function fameOf(id: number): number
+		return players[id].fame or 3
+	end
+
+	-- Remember places before this clue, for the leaderboard animation.
+	for rank, m in sortedMembers(self.members) do
+		m.previousRank = rank
+		m.gained = 0
+	end
+
+	-- How many people gave each right answer
 	local said: { [number]: number } = {}
 	local correctCount = 0
 	for _, m in self.members do
@@ -285,27 +304,33 @@ function Match._scoreQuestion(self: Match, q: QuestionBank.Question)
 		end
 	end
 
+	local tiers = Config.TIERS
+	local online = self.kind == "online"
 	local results: { Types.RevealRow } = {}
 	local given: { [number]: boolean } = {}
 	for _, m in sortedMembers(self.members) do
 		local id = m.answerId
 		local correct = id ~= nil and q.valid[id] == true
-		local points, speed, unique = 0, 0, false
+		local tier, points, unique, same = 0, 0, false, 0
 		if id and correct then
 			given[id] = true
-			local timeLeft = math.clamp(1 - m.answeredAfter / Config.QUESTION_SECONDS, 0, 1)
-			speed = math.floor(Config.SPEED_BONUS_MAX * timeLeft + 0.5)
-			unique = self.kind == "online" and correctCount > 1 and said[id] == 1
-			points = Config.POINTS_CORRECT + speed + (if unique then Config.UNIQUE_BONUS else 0)
+			same = said[id] or 1
+			unique = online and same == 1 and correctCount > 1
+			local niche = Rarity.score(fameOf(id), Rarity.relative(fameOf, q.valid, id), same, correctCount, online)
+			tier = Rarity.tier(niche, #tiers)
+			points = tiers[tier].points
 			m.score += points
+			m.gained = points
 		end
 		table.insert(results, {
 			userId = m.player.UserId,
 			name = m.player.DisplayName,
-			answer = if id then self.bank.players[id].name else nil,
+			answer = if id then players[id].name else nil,
 			correct = correct,
+			tier = tier,
 			points = points,
-			speed = speed,
+			fame = if id then fameOf(id) else nil,
+			sameCount = same,
 			unique = unique,
 		})
 	end
@@ -319,6 +344,8 @@ function Match._playRound(self: Match): boolean
 	self.winnerIds = {}
 	for _, m in self.members do
 		m.score = 0
+		m.gained = 0
+		m.previousRank = nil
 		m.newBest = false
 		m.answerId = nil
 	end
@@ -350,9 +377,16 @@ function Match._playRound(self: Match): boolean
 		end
 
 		self:_scoreQuestion(q)
-		self:_setPhase("reveal", Config.REVEAL_SECONDS)
-		if not self:_wait(Config.REVEAL_SECONDS) then
+		self:_setPhase("reveal", Config.CABINET_SECONDS)
+		if not self:_wait(Config.CABINET_SECONDS) then
 			return false
+		end
+		-- Leaderboard after every clue except the last (the full-time table follows that one)
+		if i < #questions then
+			self:_setPhase("standings", Config.STANDINGS_SECONDS)
+			if not self:_wait(Config.STANDINGS_SECONDS) then
+				return false
+			end
 		end
 		if self:memberCount() == 0 then
 			-- everyone left: drop the rest of the round (online goes back to waiting)
