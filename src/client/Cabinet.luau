@@ -12,18 +12,18 @@
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Kit = require(script.Parent.Kit)
+local Responsive = require(script.Parent.Responsive)
 local Trophy = require(script.Parent.Trophy)
 local T, F, make = Kit.Theme, Kit.Fonts, Kit.make
 
 local Cabinet = {}
 
 local MAX_SHOWN = 5
-local CABINET_HEIGHT = 340
+local CABINET_HEIGHT = 340 -- on big screens; shorter on phones (see layout)
 local CASE_TOP = Color3.fromRGB(24, 29, 42)
 local CASE_BOTTOM = Color3.fromRGB(8, 10, 16)
 
@@ -57,6 +57,7 @@ export type Cabinet = {
 	root: CanvasGroup,
 	play: (results: { Types.RevealRow }, prompt: string, examples: { string }, myUserId: number, onBigWin: (tier: number) -> ()) -> (),
 	hide: () -> (),
+	layout: (top: number) -> (),
 }
 
 -- Count a number up in a label: "+0" ... "+65"
@@ -142,6 +143,17 @@ function Cabinet.build(parent: Instance): Cabinet
 	})
 
 	local playToken = 0
+	local cabinetHeight = CABINET_HEIGHT
+
+	-- `top` is the first free y under the top bar. Phones get a shorter cabinet
+	-- so the "also right" answers still fit underneath.
+	local function layout(top: number)
+		root.Position = UDim2.new(0.5, 0, 0, top + 10)
+		local room = Responsive.height - (top + 10) - 190 -- header, gaps and "also right" chips
+		cabinetHeight = math.floor(math.clamp(room, 220, CABINET_HEIGHT))
+		frame.Size = UDim2.new(1, 0, 0, cabinetHeight)
+		promptLabel.TextSize = if Responsive.compact then 18 else 20
+	end
 
 	local function compartment(order: number, count: number, r: Types.RevealRow, isMe: boolean, trophyPx: number, token: number, onBigWin: (number) -> ())
 		local tierInfo = if r.tier > 0 then Config.TIERS[r.tier] else nil
@@ -370,10 +382,9 @@ function Cabinet.build(parent: Instance): Cabinet
 			shown[#shown] = mine
 		end
 
-		local viewport = Workspace.CurrentCamera.ViewportSize
-		local cabinetWidth = math.min(960, viewport.X * 0.96) - 28
+		local cabinetWidth = math.min(960, Responsive.width * 0.96) - 28
 		local slotWidth = cabinetWidth / math.max(1, #shown) - 10
-		local trophyPx = math.floor(math.clamp(math.min(slotWidth * 0.9, CABINET_HEIGHT * 0.55), 60, 190))
+		local trophyPx = math.floor(math.clamp(math.min(slotWidth * 0.9, cabinetHeight * 0.55), 60, 190))
 
 		for i, r in shown do
 			compartment(i, #shown, r, r.userId == myUserId, trophyPx, token, onBigWin)
@@ -394,7 +405,7 @@ function Cabinet.build(parent: Instance): Cabinet
 		Kit.show(root, false)
 	end
 
-	return { root = root, play = play, hide = hide }
+	return { root = root, play = play, hide = hide, layout = layout }
 end
 
 return Cabinet

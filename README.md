@@ -153,6 +153,20 @@ The code lives here as normal files. **Rojo** is a small tool that copies those 
 - **Online with 2 players:** go to the **Test** tab, set *Clients and Servers* to **2 Players**, then click **Start**. Two game windows open: click **PLAY ONLINE** in both. Close them with **Cleanup** when done.
 - The **Output** window (*View → Output*) should say `[Fillion] 162 players loaded`. Errors show up there in red.
 
+### Step 3b: check it on phones and tablets
+
+Most Roblox players are on phones, so check every screen on a few devices before publishing. Studio's **Device Simulator** does this without a phone ([Roblox's guide](https://create.roblox.com/docs/studio/device-simulator)):
+
+1. Turn it on once: *File → Beta Features*, tick **New Device Simulator**, restart Studio. A device toolbar appears above the game view. (Older Studio: *Test tab → Device*.)
+2. Click **Phone**, then the device chip to pick one. Try a **Flagship** phone (it has a notch) and an **Entry level** one (small screen). Click **Rotate** until it's in **landscape**: Fillion always runs in landscape on phones and tablets.
+3. Press **Play** and go through every screen: the lobby, a solo round (clue, typing, trophy cabinet, leaderboard, full time), and the **HUB** with each tab (Profile, Daily, Ranked, Leaderboards, Shop, Season Pass, Locker).
+4. Click the answer box. The simulator shows the phone's on-screen keyboard: the clue and the answer box should move up and stay visible above it.
+5. Repeat with a tablet, then pick **Current device** and resize the Studio window to check your computer's view.
+
+What to look for: nothing hidden behind the notch or Roblox's top-left buttons, every button easy to tap, and no text cut off. For a final check, publish the place (Step 4, it can stay private) and open it in the Roblox app on your own phone.
+
+How it works: `src/client/Responsive.luau` measures the screen and scales every screen to fit, keeps things inside the safe area (notches, rounded corners, the iPhone home bar), and puts our top bar in the same row as Roblox's buttons. Short screens (phones) get tighter "compact" layouts, and touch screens get taller buttons. When you type an answer on a phone, the clue card moves up above the keyboard and the small print hides until you're done.
+
 ### Step 4: publish
 
 When you are happy: *File → Publish to Roblox*, give it a name, and set it to public in the Creator Dashboard when you want others to play.
@@ -197,6 +211,7 @@ src/shared/Progression/     progression settings anyone can read
 src/client/                 StarterPlayerScripts.Client
     Main.client.luau        wires the screens to the server, camera
     Kit.luau                colours, fonts, buttons, animations, sounds
+    Responsive.luau         fits every screen to phones, tablets and computers
     Lobby.luau              the title screen
     Hud.luau                clue card, player strip, countdown, podium
     Suggest.luau            the autocorrect "Did you mean…?" card

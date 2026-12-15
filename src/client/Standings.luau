@@ -11,22 +11,25 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local Kit = require(script.Parent.Kit)
+local Responsive = require(script.Parent.Responsive)
 local T, F, make = Kit.Theme, Kit.Fonts, Kit.make
 
 local Standings = {}
 
-local ROW_HEIGHT = 58
 local ROW_GAP = 8
 local MAX_ROWS = 8
+local rowHeight = 58 -- 48 on phones
+local maxRows = MAX_ROWS -- fewer when the screen is short
 
 export type Standings = {
 	root: CanvasGroup,
 	play: (rows: { Types.TableRow }, title: string, myUserId: number) -> (),
 	hide: () -> (),
+	layout: (top: number) -> (),
 }
 
 local function yFor(rank: number): UDim2
-	return UDim2.fromOffset(0, (rank - 1) * (ROW_HEIGHT + ROW_GAP))
+	return UDim2.fromOffset(0, (rank - 1) * (rowHeight + ROW_GAP))
 end
 
 function Standings.build(parent: Instance): Standings
@@ -52,7 +55,7 @@ function Standings.build(parent: Instance): Standings
 	chip.LayoutOrder = 1
 	chip.Parent = root
 	local title = Kit.text({ Text = "", FontFace = F.display, TextSize = 28, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 2, Parent = root })
-	local board = make("Frame", { Size = UDim2.new(1, 0, 0, ROW_HEIGHT), BackgroundTransparency = 1, LayoutOrder = 3, Parent = root })
+	local board = make("Frame", { Size = UDim2.new(1, 0, 0, rowHeight), BackgroundTransparency = 1, LayoutOrder = 3, Parent = root })
 
 	local token = 0
 
@@ -61,8 +64,10 @@ function Standings.build(parent: Instance): Standings
 		local myToken = token
 		title.Text = titleText
 		Kit.clear(board)
-		local count = math.min(#rows, MAX_ROWS)
-		board.Size = UDim2.new(1, 0, 0, count * (ROW_HEIGHT + ROW_GAP) - ROW_GAP)
+		local count = math.min(#rows, maxRows)
+		board.Size = UDim2.new(1, 0, 0, count * (rowHeight + ROW_GAP) - ROW_GAP)
+		local small = rowHeight < 56
+		local avatarSize = if small then 32 else 40
 
 		for rank = 1, count do
 			local row = rows[rank]
@@ -70,7 +75,7 @@ function Standings.build(parent: Instance): Standings
 			local from = math.clamp(row.previousRank or rank, 1, count)
 			local frame = make("Frame", {
 				Position = yFor(from),
-				Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
+				Size = UDim2.new(1, 0, 0, rowHeight),
 				BackgroundColor3 = if rank == 1 then T.lime else T.panel2,
 				BackgroundTransparency = if rank == 1 then 0.88 else 0.1,
 				ZIndex = if isMe then 3 else 2,
@@ -78,13 +83,13 @@ function Standings.build(parent: Instance): Standings
 			}, {
 				Kit.corner(14),
 				Kit.stroke(if isMe then T.lime else T.line, if isMe then 2 else 1, if isMe then 0 else 0.9),
-				Kit.pad(8, 14),
+				Kit.pad(if small then 6 else 8, 14),
 			})
 			Kit.text({ Text = tostring(rank), FontFace = F.display, TextSize = 24, TextColor3 = if rank == 1 then T.lime else T.text, Size = UDim2.new(0, 28, 1, 0), Parent = frame })
-			local av = Kit.avatar(row.userId, row.name, 40)
-			av.Position = UDim2.fromOffset(34, 1)
+			local av = Kit.avatar(row.userId, row.name, avatarSize)
+			av.Position = UDim2.fromOffset(34, 2)
 			av.Parent = frame
-			Kit.text({ Text = row.name, FontFace = F.bodyBold, TextSize = 18, Position = UDim2.fromOffset(84, 0), Size = UDim2.new(1, -260, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Parent = frame })
+			Kit.text({ Text = row.name, FontFace = F.bodyBold, TextSize = if small then 16 else 18, Position = UDim2.fromOffset(34 + avatarSize + 10, 0), Size = UDim2.new(1, -260, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Parent = frame })
 
 			-- movement arrow
 			local moved = from - rank
@@ -144,7 +149,17 @@ function Standings.build(parent: Instance): Standings
 		Kit.show(root, false)
 	end
 
-	return { root = root, play = play, hide = hide }
+	-- `top` is the first free y under the top bar. Short screens show fewer,
+	-- slimmer rows so the board never runs off the bottom.
+	local function layout(top: number)
+		root.Position = UDim2.new(0.5, 0, 0, top + 10)
+		rowHeight = if Responsive.compact then 48 else 58
+		local room = Responsive.height - (top + 10) - 140 -- padding, chip and title
+		maxRows = math.clamp(math.floor((room + ROW_GAP) / (rowHeight + ROW_GAP)), 3, MAX_ROWS)
+		title.TextSize = if Responsive.compact then 24 else 28
+	end
+
+	return { root = root, play = play, hide = hide, layout = layout }
 end
 
 return Standings

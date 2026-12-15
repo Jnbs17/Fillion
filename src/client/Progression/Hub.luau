@@ -16,7 +16,6 @@
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
 local PTypes = require(Shared.Progression.Types)
@@ -26,6 +25,7 @@ local SeasonPass = require(Shared.Progression.SeasonPass)
 local Playtime = require(Shared.Progression.Playtime)
 local Ranked = require(Shared.Progression.Ranked)
 local Kit = require(script.Parent.Parent.Kit)
+local Responsive = require(script.Parent.Parent.Responsive)
 local T, F, make = Kit.Theme, Kit.Fonts, Kit.make
 
 local Hub = {}
@@ -72,6 +72,11 @@ local KIND_LABEL: { [string]: string } = {
 }
 
 local HELPER_ICON: { [string]: string } = { hint = "💡", skip = "⏭", rarest = "🌟" }
+
+-- Button heights: taller on touch screens so they're easy to hit.
+local BUTTON_H = if Responsive.touch then 48 else 40
+local SMALL_BUTTON_H = if Responsive.touch then 44 else 36
+local ROW_H = if Responsive.touch then 52 else 44
 
 function Hub.color(hex: string?, fallback: Color3?): Color3
 	if hex then
@@ -160,7 +165,7 @@ end
 
 local function pill(parent: Instance, text: string, style: "primary" | "ghost" | "dark", width: number, order: number, onClick: (() -> ())?): TextButton
 	local b = Kit.button(text, style)
-	b.Size = UDim2.fromOffset(width, 40)
+	b.Size = UDim2.fromOffset(width, BUTTON_H)
 	b.TextSize = 15
 	b.LayoutOrder = order
 	b.Parent = parent
@@ -265,6 +270,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 		ZIndex = 20,
 		Parent = parent,
 	})
+	Responsive.fit(root)
 	local dim = make("TextButton", {
 		Text = "",
 		AutoButtonColor = false,
@@ -274,6 +280,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 		BorderSizePixel = 0,
 		Parent = root,
 	})
+	Responsive.bleed(dim)
 	local panel = Kit.panel({
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -287,7 +294,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 	-- tabs
 	local tabBar = make("ScrollingFrame", {
 		Position = UDim2.fromOffset(20, 18),
-		Size = UDim2.new(1, -90, 0, 44),
+		Size = UDim2.new(1, -90, 0, ROW_H),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 0,
@@ -299,15 +306,16 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 	local close = Kit.button("✕", "dark")
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.new(1, -18, 0, 18)
-	close.Size = UDim2.fromOffset(44, 44)
+	close.Size = UDim2.fromOffset(ROW_H, ROW_H)
 	close.Parent = panel
 
 	local content = make("ScrollingFrame", {
-		Position = UDim2.fromOffset(20, 76),
-		Size = UDim2.new(1, -40, 1, -92),
+		Position = UDim2.fromOffset(20, 32 + ROW_H),
+		Size = UDim2.new(1, -40, 1, -(48 + ROW_H)),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ScrollBarThickness = 6,
+		ScrollBarThickness = if Responsive.touch then 4 else 6,
+		ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
 		ScrollBarImageColor3 = T.edge,
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),
@@ -386,7 +394,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 		local top = card(content, 1, T.lime)
 		label(top, "📅  <b>DAILY 7</b>", 24, T.lime, F.display, 1)
 		label(top, "Seven clues, the same for everyone today. One go each. No hints or skips.", 16, T.muted, F.body, 2)
-		local r = row(top, 3, 44)
+		local r = row(top, 3, ROW_H)
 		if s.dailyDone then
 			label(r, if s.dailyScore then `Today's score: <b>{s.dailyScore}</b>. New clues at midnight UTC.` else "Started today. New clues at midnight UTC.", 16, T.text, F.body, 1).Size = UDim2.new(1, 0, 0, 0)
 		else
@@ -455,7 +463,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 			bar(top, (rk.rating - cur.min) / (nextDiv.min - cur.min), color, 3)
 			label(top, `{nextDiv.min - rk.rating} rating to {nextDiv.name}`, 14, T.muted, F.body, 4)
 		end
-		local r = row(top, 5, 44)
+		local r = row(top, 5, ROW_H)
 		if not rk.available then
 			label(r, "Ranked is off in private servers.", 16, T.warn, F.body, 1)
 		elseif not rk.unlocked then
@@ -479,7 +487,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 	-- Leaderboards ------------------------------------------------------------------------
 	local function renderBoards()
 		local token = renderToken
-		local controls = row(content, 1, 44, 8)
+		local controls = row(content, 1, nil, 8)
 		for i, pair in { { "weekly", "This week" }, { "daily", "Daily 7" }, { "ranked", "Ranked" } } do
 			local id = pair[1]
 			pill(controls, pair[2], if boardKind == id then "primary" else "dark", 120, i, function()
@@ -514,21 +522,22 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 				label(list, if boardScope == "friends" then "None of your friends are on this board yet. Invite them!" else "Nobody yet. Be the first!", 16, T.muted, F.body, 1)
 			end
 			for i, entry in b.rows do
-				local line = make("Frame", { Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1, LayoutOrder = i, Parent = list })
+				local line = make("Frame", { Size = UDim2.new(1, 0, 0, ROW_H), BackgroundTransparency = 1, LayoutOrder = i, Parent = list })
 				local isMe = entry.userId == deps.userId
 				local medal = if entry.rank == 1 then "🥇" elseif entry.rank == 2 then "🥈" elseif entry.rank == 3 then "🥉" else `#{entry.rank}`
-				Kit.text({ Text = medal, FontFace = F.heading, TextSize = 16, TextColor3 = T.muted, Size = UDim2.fromOffset(44, 44), Parent = line })
+				Kit.text({ Text = medal, FontFace = F.heading, TextSize = 16, TextColor3 = T.muted, Size = UDim2.new(0, 44, 1, 0), Parent = line })
 				local av = Kit.avatar(entry.userId, entry.name, 34, if isMe then T.lime else nil)
-				av.Position = UDim2.fromOffset(48, 5)
+				av.AnchorPoint = Vector2.new(0, 0.5)
+				av.Position = UDim2.new(0, 48, 0.5, 0)
 				av.Parent = line
 				Kit.text({ Text = entry.name, FontFace = F.bodyBold, TextSize = 16, TextColor3 = if isMe then T.lime else T.text, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Position = UDim2.fromOffset(94, 0), Size = UDim2.new(1, -330, 1, 0), Parent = line })
-				Kit.text({ Text = `{commas(entry.value)} {unit}`, FontFace = F.heading, TextSize = 16, TextColor3 = T.lime, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -120, 0, 0), Size = UDim2.fromOffset(110, 44), Parent = line })
+				Kit.text({ Text = `{commas(entry.value)} {unit}`, FontFace = F.heading, TextSize = 16, TextColor3 = T.lime, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -120, 0, 0), Size = UDim2.new(0, 110, 1, 0), Parent = line })
 				if entry.hasStadium and not isMe then
 					local visit = Kit.button("🏟️ Visit", "dark")
 					visit.TextSize = 14
 					visit.AnchorPoint = Vector2.new(1, 0.5)
 					visit.Position = UDim2.new(1, 0, 0.5, 0)
-					visit.Size = UDim2.fromOffset(104, 34)
+					visit.Size = UDim2.fromOffset(104, SMALL_BUTTON_H)
 					visit.Parent = line
 					local target = entry.userId
 					visit.Activated:Connect(function()
@@ -555,7 +564,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 			BackgroundTransparency = 1,
 			LayoutOrder = order,
 			Parent = parent,
-		}, { make("UIGridLayout", { CellSize = UDim2.fromOffset(168, 178), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
+		}, { make("UIGridLayout", { CellSize = UDim2.fromOffset(168, 178 + (SMALL_BUTTON_H - 36)), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
 	end
 
 	local function tile(grid: Instance, order: number, accent: Color3?): Frame
@@ -578,7 +587,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 				deps.promptProduct(productId)
 			end
 		end)
-		b.Size = UDim2.new(1, 0, 0, 36)
+		b.Size = UDim2.new(1, 0, 0, SMALL_BUTTON_H)
 	end
 
 	local function renderShop(s: PTypes.Snapshot)
@@ -596,7 +605,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 			label(t, `<b>+1 {rule.name}</b>`, 15, T.text, F.body, 2)
 			pill(t, `🪙 {rule.coins}`, "dark", 148, 3, function()
 				act("buyHelper", key)
-			end).Size = UDim2.new(1, 0, 0, 36)
+			end).Size = UDim2.new(1, 0, 0, SMALL_BUTTON_H)
 		end
 		for _, key in { "hints_pack", "skips_pack", "golden_pack" } do
 			local product = Settings.PRODUCTS[key]
@@ -657,7 +666,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 					local id = item.id
 					pill(t, `🪙 {commas(item.coins)}`, "dark", 148, 3, function()
 						act("buy", id)
-					end).Size = UDim2.new(1, 0, 0, 36)
+					end).Size = UDim2.new(1, 0, 0, SMALL_BUTTON_H)
 				else
 					robuxButton(t, item.robux or 0, item.productId or 0, 3)
 				end
@@ -677,7 +686,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 		else
 			label(top, "Every tier done this season!", 15, T.gold, F.body, 3)
 		end
-		local r = row(top, 4, 44)
+		local r = row(top, 4, ROW_H)
 		if se.premium then
 			label(r, "✅ Premium track unlocked this season", 16, T.good, F.heading, 1)
 		else
@@ -689,15 +698,15 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 					deps.promptProduct(product.id)
 				end
 			end)
-			b.Size = UDim2.fromOffset(300, 40)
+			b.Size = UDim2.fromOffset(300, BUTTON_H)
 		end
 
 		local list = card(content, 2)
 		for tier = 1, se.tiers do
 			local free, premium = SeasonPass.rewards(tier)
 			local reached = se.tier >= tier
-			local line = make("Frame", { Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1, LayoutOrder = tier, Parent = list })
-			Kit.text({ Text = `{tier}`, FontFace = F.display, TextSize = 20, TextColor3 = if reached then T.lime else T.muted, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromOffset(40, 44), Parent = line })
+			local line = make("Frame", { Size = UDim2.new(1, 0, 0, ROW_H), BackgroundTransparency = 1, LayoutOrder = tier, Parent = list })
+			Kit.text({ Text = `{tier}`, FontFace = F.display, TextSize = 20, TextColor3 = if reached then T.lime else T.muted, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(0, 40, 1, 0), Parent = line })
 			local function side(x: number, reward: SeasonPass.Reward, track: string, claimed: boolean, allowed: boolean)
 				local holder = make("Frame", { Position = UDim2.new(x, if x == 0 then 48 else 4, 0, 2), Size = UDim2.new(0.5, -52, 1, -4), BackgroundColor3 = if track == "premium" then T.violet else T.bg, BackgroundTransparency = 0.75, BorderSizePixel = 0, Parent = line }, { Kit.corner(10) })
 				Kit.text({ Text = rewardText(reward), TextSize = 14, FontFace = F.bodyBold, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -110, 1, 0), Parent = holder })
@@ -711,7 +720,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 				b.TextSize = 14
 				b.AnchorPoint = Vector2.new(1, 0.5)
 				b.Position = UDim2.new(1, -4, 0.5, 0)
-				b.Size = UDim2.fromOffset(90, 32)
+				b.Size = UDim2.fromOffset(90, SMALL_BUTTON_H - 4)
 				b.Parent = holder
 				if text == "Claim" then
 					b.Activated:Connect(function()
@@ -756,7 +765,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 					local id = item.id
 					pill(t, "Equip", "dark", 148, 3, function()
 						act("equip", id)
-					end).Size = UDim2.new(1, 0, 0, 36)
+					end).Size = UDim2.new(1, 0, 0, SMALL_BUTTON_H)
 				else
 					label(t, `🔒 {howToGet(item)}`, 13, T.muted, F.body, 3)
 				end
@@ -799,7 +808,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 
 	for i, tab in TABS do
 		local b = Kit.button(tab.label, "dark")
-		b.Size = UDim2.fromOffset(if #tab.label > 8 then 140 else 100, 40)
+		b.Size = UDim2.fromOffset(if #tab.label > 8 then 140 else 100, BUTTON_H)
 		b.TextSize = 15
 		b.LayoutOrder = i
 		b.Parent = tabBar
@@ -817,13 +826,10 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 	close.Activated:Connect(closeHub)
 	dim.Activated:Connect(closeHub)
 
-	local function fit()
-		-- small screens: the panel fills more of the screen
-		local width = Workspace.CurrentCamera.ViewportSize.X
-		panel.Size = if width < 800 then UDim2.fromScale(0.98, 0.94) else UDim2.fromScale(0.94, 0.9)
-	end
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
-	fit()
+	-- Phones: the panel fills nearly the whole (safe) screen.
+	Responsive.watch(function()
+		panel.Size = if Responsive.compact then UDim2.new(1, -12, 1, -12) else UDim2.fromScale(0.94, 0.9)
+	end)
 
 	return {
 		root = root,

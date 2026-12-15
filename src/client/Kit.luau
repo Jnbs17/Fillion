@@ -9,6 +9,7 @@
 local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+local Responsive = require(script.Parent.Responsive)
 
 local Kit = {}
 
@@ -223,16 +224,18 @@ function Kit.shake(inst: GuiObject)
 	end)
 end
 
--- Fade a CanvasGroup in or out.
+-- Fade a CanvasGroup in or out. (A screen fitted by Responsive keeps its fit scale.)
 function Kit.show(group: CanvasGroup, visible: boolean)
 	if visible then
+		local base = group:GetAttribute("FitScale")
+		local target = if typeof(base) == "number" then base else 1
 		if not group.Visible then
 			group.Visible = true
 			group.GroupTransparency = 1
-			Kit.scaleOf(group).Scale = 0.98
+			Kit.scaleOf(group).Scale = target * 0.98
 		end
 		Kit.tween(group, 0.3, { GroupTransparency = 0 })
-		Kit.tween(Kit.scaleOf(group), 0.3, { Scale = 1 })
+		Kit.tween(Kit.scaleOf(group), 0.3, { Scale = target })
 	elseif group.Visible then
 		local tw = Kit.tween(group, 0.2, { GroupTransparency = 1 })
 		tw.Completed:Once(function(state)
@@ -264,6 +267,19 @@ function Kit.button(label: string, style: "primary" | "ghost" | "dark"): TextBut
 	local stroke = Kit.stroke(if primary then T.lime else T.line, if primary then 2 else 1, if primary then 1 else 0.85)
 	stroke.Parent = b
 	local scale = Kit.scaleOf(b)
+	if Responsive.touch then
+		-- touch screens have no hover, and a tap never "leaves": just press and release
+		b.MouseButton1Down:Connect(function()
+			Kit.tween(scale, 0.08, { Scale = 0.95 })
+		end)
+		local function release()
+			Kit.tween(scale, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+		end
+		b.MouseButton1Up:Connect(release)
+		b.MouseLeave:Connect(release)
+		b.Activated:Connect(release)
+		return b
+	end
 	b.MouseEnter:Connect(function()
 		Kit.tween(scale, 0.18, { Scale = 1.03 })
 		Kit.tween(stroke, 0.18, { Transparency = if primary then 0.4 else 0.5 })
