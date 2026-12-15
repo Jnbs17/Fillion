@@ -1,0 +1,31 @@
+# Leagues whose players since 2023 are all included (anyone at one of their
+# clubs in these seasons). English Wikipedia season page titles.
+2023–24 Premier League
+2024–25 Premier League
+2025–26 Premier League
+2026–27 Premier League
+2023–24 La Liga
+2024–25 La Liga
+2025–26 La Liga
+2023–24 Serie A
+2024–25 Serie A
+2025–26 Serie A
+2026–27 Serie A
+2023–24 Bundesliga
+2024–25 Bundesliga
+2025–26 Bundesliga
+2023–24 Ligue 1
+2024–25 Ligue 1
+2025–26 Ligue 1
+2023–24 Eredivisie
+2024–25 Eredivisie
+2025–26 Eredivisie
+2026–27 Eredivisie
+2023–24 Primeira Liga
+2024–25 Primeira Liga
+2025–26 Primeira Liga
+2026–27 Primeira Liga
+2023–24 Saudi Pro League
+2024–25 Saudi Pro League
+2025–26 Saudi Pro League
+2026–27 Saudi Pro League

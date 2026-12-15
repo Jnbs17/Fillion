@@ -213,7 +213,7 @@ src/server/                 ServerScriptService.Server (players can't see this)
     StadiumService.luau     your own stadium: trophies, owning, customising, visiting
     Data/Profiles.luau      saving each player's trophies and stadium (DataStore)
     Data/Players.luau       hand-written players (add or fix players here); joins all the data
-    Data/WikidataPlayers*.luau  ~4,750 more players, generated from Wikidata
+    Data/WikidataPlayers*.luau  ~11,700 more players, generated from Wikidata
     Data/Clubs.luau         which country each club plays in (generated)
     Data/CustomClues.luau   hand-made clues with their full answer lists (add your own)
     Data/SeasonStats.luau   this season's goals and clean sheets, a dated snapshot
@@ -267,7 +267,7 @@ tools/wikidata/             scripts that rebuild the generated data files
 
 ## The player list
 
-About **4,900 players**: 162 hand-written in `Players.luau`, plus about 4,750 generated from [Wikidata](https://www.wikidata.org) (free to reuse, CC0) on 2026-12-15. That covers legends back to the 1950s, every well-known player from the big leagues, and the current squads of all 20 Premier League clubs plus Real Madrid, Barcelona, Atlético, Bayern, Dortmund, Leverkusen, PSG, Inter, Milan, Juventus and Napoli.
+About **11,850 players**: 166 hand-written in `Players.luau`, plus about 11,700 generated from [Wikidata](https://www.wikidata.org) (free to reuse, CC0) on 2026-12-15. That covers legends back to the 1950s, every well-known player from the big leagues, and **everyone who has been at a club in the Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Eredivisie, Primeira Liga or Saudi Pro League since 2023** (the seasons are listed in `tools/wikidata/recent_leagues.txt`; add lines there to cover more leagues).
 
 - **Hand-written players win.** If a generated player is wrong, copy them into `Players.luau` and fix them there. The generated copy is skipped automatically next time the data is rebuilt.
 - **Clubs** are clubs a player has *played for*, loans included, without youth and B teams. That never stops being true. Moves after the data date may be missing. Wikidata is good for well-known players and patchier for obscure ones (a spot check found 11 of 12 random players exactly right; one lower-league striker had a missing and a wrong club).

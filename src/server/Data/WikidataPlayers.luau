@@ -24,6 +24,14 @@ local parts = {
 	if script then require(script.Parent.WikidataPlayers_5) else require("./WikidataPlayers_5"),
 	if script then require(script.Parent.WikidataPlayers_6) else require("./WikidataPlayers_6"),
 	if script then require(script.Parent.WikidataPlayers_7) else require("./WikidataPlayers_7"),
+	if script then require(script.Parent.WikidataPlayers_8) else require("./WikidataPlayers_8"),
+	if script then require(script.Parent.WikidataPlayers_9) else require("./WikidataPlayers_9"),
+	if script then require(script.Parent.WikidataPlayers_10) else require("./WikidataPlayers_10"),
+	if script then require(script.Parent.WikidataPlayers_11) else require("./WikidataPlayers_11"),
+	if script then require(script.Parent.WikidataPlayers_12) else require("./WikidataPlayers_12"),
+	if script then require(script.Parent.WikidataPlayers_13) else require("./WikidataPlayers_13"),
+	if script then require(script.Parent.WikidataPlayers_14) else require("./WikidataPlayers_14"),
+	if script then require(script.Parent.WikidataPlayers_15) else require("./WikidataPlayers_15"),
 }
 
 local players = {}
