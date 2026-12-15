@@ -4,6 +4,7 @@ from Wikidata (https://www.wikidata.org, data is CC0: free to reuse).
 
     python3 tools/wikidata/build_players.py fetch    # download (about 30 min)
     python3 tools/wikidata/build_players.py fetch-extra  # add current squads + extra_titles.txt
+    python3 tools/wikidata/build_players.py fetch-recent # everyone in recent_leagues.txt since 2023 (~40 min)
     python3 tools/wikidata/build_players.py fetch-caps   # caps/goals from Wikipedia's country lists
     python3 tools/wikidata/build_players.py build    # write the Luau files
 
@@ -257,6 +258,57 @@ def fetch_caps():
     print(len(out), "players with caps from Wikipedia lists")
 
 
+# Club pages whose Wikipedia link in season tables is a redirect.
+CLUB_TITLE_FIX = {
+    "Al Nassr FC": "Al-Nassr FC", "Al-Hilal SFC": "Al Hilal SFC", "Paris Saint-Germain F.C.": "Paris Saint-Germain FC",
+    "Stade Rennais F.C.": "Stade Rennais FC", "Clermont Foot": "Clermont Foot 63",
+}
+
+
+def fetch_recent():
+    """Everyone who has been at a club in recent_leagues.txt since 2023."""
+    titles = set()
+    for page in lines_of("recent_leagues.txt"):
+        url = "https://en.wikipedia.org/w/index.php?" + urllib.parse.urlencode({"title": page, "action": "raw"})
+        text = subprocess.run(["curl", "-s", "-m", "60", "-A", UA, url], capture_output=True, text=True).stdout
+        found = re.findall(r"\|\s*name_[A-Z0-9]{2,4}\s*=\s*\[\[([^\]|]+)", text)
+        print(f"{len(set(found)):3} clubs  {page}", file=sys.stderr)
+        titles |= {CLUB_TITLE_FIX.get(t, t) for t in found}
+        time.sleep(2)
+    clubs = sorted(set(title_qids(sorted(titles)).values()))
+    players = set()
+    for i in range(0, len(clubs), 25):
+        vals = " ".join("wd:" + c for c in clubs[i:i + 25])
+        out = sparql("SELECT DISTINCT ?p WHERE { VALUES ?team { " + vals + " } ?p p:P54 ?st. ?st ps:P54 ?team. "
+                     "OPTIONAL { ?st pq:P582 ?end. } FILTER(!BOUND(?end) || YEAR(?end) >= 2023) "
+                     "?p wdt:P106 wd:Q937857; wdt:P21 wd:Q6581097; wdt:P569 ?born. FILTER(YEAR(?born) >= 1980) }",
+                     "text/csv")
+        players |= {r[0].rsplit("/", 1)[1] for r in csv.reader(out.splitlines()) if r and r[0].startswith("http")}
+    path = os.path.join(CACHE, "raw.json")
+    raw = json.load(open(path))
+    have = {b["p"]["value"].rsplit("/", 1)[1] for b in raw["rows"]}
+    todo = sorted(players - have)
+    print(len(clubs), "clubs,", len(players), "players,", len(todo), "to fetch", file=sys.stderr)
+    for i in range(0, len(todo), 60):
+        vals = " ".join("wd:" + q for q in todo[i:i + 60])
+        raw["rows"] += json.loads(sparql(DETAIL_QUERY % vals))["results"]["bindings"]
+        if i % 1200 == 0:
+            print(i, file=sys.stderr)
+    raw["recent"] = sorted(players)
+    # Citizenship, for uncapped players with no "country for sport".
+    cit = {}
+    ids = sorted(players)
+    for i in range(0, len(ids), 400):
+        vals = " ".join("wd:" + q for q in ids[i:i + 400])
+        res = json.loads(sparql("SELECT ?p ?cLabel WHERE { VALUES ?p { " + vals + " } ?p wdt:P27 ?c. "
+                                "SERVICE wikibase:label { bd:serviceParam wikibase:language \"en\". } }"))
+        for b in res["results"]["bindings"]:
+            cit.setdefault(b["p"]["value"].rsplit("/", 1)[1], []).append(b["cLabel"]["value"])
+    raw["citizenship"] = cit
+    with open(path, "w") as f:
+        json.dump(raw, f)
+
+
 # ---------------------------------------------------------------------------
 
 NT_TYPES = {"Q135408445", "Q6979593", "Q23901123", "Q23901137", "Q23904671", "Q23904672", "Q23759293", "Q94579592"}
@@ -333,6 +385,9 @@ def position(labels):
     return max(votes, key=lambda k: (votes[k], -order.index(k)))
 
 
+CITIZENSHIP = {}  # filled by build() from the cache
+
+
 def process(d):
     born = year(d["born"])
     if not born or born < 1935:
@@ -394,6 +449,10 @@ def process(d):
         nation = nat["nation"]
     else:
         sport = [NATION_FIX.get(s, s) for s in d["sport"] if s not in NOT_A_NATION]
+        if not sport:  # uncapped: fall back on a single citizenship
+            cit = [NATION_FIX.get(c, c) for c in set(CITIZENSHIP.get(d["qid"], []))]
+            cit = ["Netherlands" if c == "Kingdom of the Netherlands" else c for c in cit]
+            sport = [c for c in cit if c not in NOT_A_NATION]
         if len(sport) != 1:
             return None
         nation, nat = sport[0], None
@@ -414,12 +473,14 @@ def process(d):
     return rec
 
 
-def wanted(r, always=frozenset(), named=frozenset()):
+def wanted(r, always=frozenset(), named=frozenset(), recent=frozenset()):
     """Which players make the list: famous ones, plus anyone well known who
     played in one of the big leagues fans follow."""
     if r["qid"] in named:
         return True
     if r["qid"] in always and r["sl"] >= 12:  # current squad, and notable enough
+        return True
+    if r["qid"] in recent and r["sl"] >= 3:  # in a big league since 2023
         return True
     countries = {r["clubInfo"][c]["country"] for c in r["clubs"]}
     if countries & TOP_COUNTRIES:
@@ -467,9 +528,11 @@ def lua_str(s):
 def build():
     raw = json.load(open(os.path.join(CACHE, "raw.json")))
     P = group(raw["rows"])
+    CITIZENSHIP.update(raw.get("citizenship", {}))
     recs = [r for r in (process(d) for d in P.values()) if r]
     always = frozenset(raw.get("always", []))
     named = frozenset(raw.get("named", []))
+    recent = frozenset(raw.get("recent", []))
     # Caps and goals: Wikidata's numbers are about 5% wrong, so they are only
     # used when Wikipedia's list of that country's internationals agrees.
     # A player in such a list whose last cap was in 2023 or earlier gets the
@@ -517,7 +580,7 @@ def build():
             if hp["nation"] == r["nation"] and h not in born_for_hand:
                 born_for_hand[h] = r["born"]
             continue
-        if not wanted(r, always, named):
+        if not wanted(r, always, named, recent):
             continue
         if k in seen:  # two players with the same name: keep the famous one
             continue
@@ -659,5 +722,5 @@ def build():
 
 
 if __name__ == "__main__":
-    {"fetch": fetch, "fetch-extra": fetch_extra, "fetch-caps": fetch_caps,
+    {"fetch": fetch, "fetch-extra": fetch_extra, "fetch-recent": fetch_recent, "fetch-caps": fetch_caps,
      "build": build}[sys.argv[1] if len(sys.argv) > 1 else "build"]()
