@@ -42,6 +42,20 @@ local Config = {
 	MAX_SUGGESTIONS = 4, -- most names offered at once
 	CONFIRM_EXACT = false, -- true: ask to confirm even correctly spelt names
 
+	-- Background music: tracks from Roblox's licensed music library (APM), so
+	-- they're cleared for use in Roblox games. Swap in any audio id from the
+	-- Creator Store (filter Audio -> Music). Played in a shuffled loop.
+	MUSIC = {
+		TRACKS = {
+			"rbxassetid://1837789259", -- Rock It (APM All-Stars Sports Crew)
+			"rbxassetid://1837819488", -- Brick Wall (APM All-Stars Sports Crew)
+			"rbxassetid://1846874085", -- Fight Through (APM All-Stars Sports Crew)
+			"rbxassetid://1841461968", -- upbeat loop from Roblox's own audio tutorial
+		},
+		VOLUME = 0.3, -- in the lobby and between clues
+		QUIET_VOLUME = 0.12, -- while a clue is open, so it doesn't distract
+	},
+
 	-- Name of the folder that holds the RemoteEvents (made by the server).
 	REMOTES_FOLDER = "FillionRemotes",
 }

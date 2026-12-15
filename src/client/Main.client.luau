@@ -18,6 +18,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Kit = require(script.Parent.Kit)
 local Lobby = require(script.Parent.Lobby)
 local Hud = require(script.Parent.Hud)
+local Music = require(script.Parent.Music)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild(Config.REMOTES_FOLDER)
@@ -93,11 +94,14 @@ local BLUR: { [string]: number } = {
 	roundEnd = 20,
 }
 
+task.spawn(Music.start)
+
 StateEvent.OnClientEvent:Connect(function(newState: Types.State)
 	local previous = state
 	state = newState
 	showScreen(newState.phase)
 	Kit.setBlur(BLUR[newState.phase] or 10)
+	Music.setPhase(newState.phase)
 	if newState.phase ~= "lobby" then
 		hud.render(newState, player.UserId, previous)
 	end

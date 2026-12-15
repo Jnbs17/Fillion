@@ -5,7 +5,7 @@
 
 	Server -> player:  State, AnswerResult
 	Player -> server:  Submit (an answer), Confirm (pick an autocorrect suggestion),
-	                   Request ("solo" / "online" / "leave")
+	                   Request ("solo" / "online" / "leave"), SetMusic (on/off)
 
 	The server never trusts what arrives: every message is type-checked and
 	rate-limited before anything else looks at it.
@@ -33,6 +33,7 @@ Net.AnswerResult = remote("AnswerResult")
 Net.Submit = remote("Submit")
 Net.Request = remote("Request")
 Net.Confirm = remote("Confirm")
+Net.SetMusic = remote("SetMusic")
 
 folder.Parent = ReplicatedStorage
 

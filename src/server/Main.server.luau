@@ -19,8 +19,10 @@ local PlayerData = require(script.Parent.Data.Players)
 local AnswerMatcher = require(script.Parent.Game.AnswerMatcher)
 local QuestionBank = require(script.Parent.Game.QuestionBank)
 local Match = require(script.Parent.Game.Match)
+local PlayerPrefs = require(script.Parent.PlayerPrefs)
 
 World.build()
+PlayerPrefs.start(Net.SetMusic, Net.allow) -- remembers music on/off
 
 -- Player list -> lookups (once, at start-up) ---------------------------------
 local entries = {}
