@@ -5,7 +5,7 @@
 ]]
 
 export type Phase = "lobby" | "waiting" | "countdown" | "question" | "reveal" | "standings" | "roundEnd"
-export type Mode = "solo" | "online" | "ranked" | "daily"
+export type Mode = "solo" | "online" | "ranked" | "daily" | "party" | "duel"
 
 -- How a player looks in a match (from progression): level, title, kit colour.
 export type Look = {
@@ -64,12 +64,13 @@ export type State = {
 	rarestUsed: boolean?, -- question: you've used a Golden Answer this round
 }
 
-export type Verdict = "locked" | "unknown" | "ambiguous" | "closed" | "already" | "slow"
+export type Verdict = "locked" | "suggest" | "unknown" | "ambiguous" | "closed" | "already" | "slow"
 
 export type AnswerResult = {
 	verdict: Verdict,
 	name: string?, -- the player we matched, if any
 	text: string, -- message to show
+	options: { string }?, -- suggest: names to pick from; send the chosen number back with Confirm
 }
 
 -- Client -> server

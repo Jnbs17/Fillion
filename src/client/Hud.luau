@@ -11,13 +11,16 @@
 	  overlays       waiting for players, countdown, full-time podium
 ]]
 
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
 local Kit = require(script.Parent.Kit)
+local Responsive = require(script.Parent.Responsive)
 local Cabinet = require(script.Parent.Cabinet)
 local Standings = require(script.Parent.Standings)
+local Suggest = require(script.Parent.Suggest)
 local T, F, make = Kit.Theme, Kit.Fonts, Kit.make
 
 local Hud = {}
@@ -38,7 +41,14 @@ local MODE_LABEL: { [string]: string } = {
 	online = "ONLINE",
 	ranked = "RANKED",
 	daily = "DAILY 7",
+	party = "PARTY",
+	duel = "DUEL",
 }
+
+-- Played against other people (shows ranks and waiting counts).
+local function versusMode(mode: string?): boolean
+	return mode == "online" or mode == "ranked" or mode == "party" or mode == "duel"
+end
 
 -- A kit colour from progression ("#C8FF2E"), or nil if missing or bad.
 local function kitColor(row: Types.TableRow): Color3?
@@ -67,8 +77,9 @@ function Hud.build(parent: Instance): Hud
 		Visible = false,
 		Parent = parent,
 	})
+	Responsive.fit(root)
 	-- darken top and bottom so the UI reads over the stadium
-	make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.bg, BorderSizePixel = 0, Parent = root }, {
+	local wash = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.bg, BorderSizePixel = 0, Parent = root }, {
 		make("UIGradient", {
 			Rotation = 90,
 			Transparency = NumberSequence.new({
@@ -79,15 +90,19 @@ function Hud.build(parent: Instance): Hud
 			}),
 		}),
 	})
+	Responsive.bleed(wash)
 
 	-- TOP BAR -----------------------------------------------------------------
+	-- Sits in the same row as Roblox's own top bar, just right of its buttons.
 	local top = make("Frame", {
 		Name = "TopBar",
-		Position = UDim2.fromOffset(0, 52),
+		Position = UDim2.fromOffset(0, 1),
 		Size = UDim2.new(1, 0, 0, 56),
 		BackgroundTransparency = 1,
 		Parent = root,
-	}, { Kit.pad(0, 24) })
+	})
+	local topPad = Kit.pad(0, 24)
+	topPad.Parent = top
 
 	local leave = Kit.button("✕  LEAVE", "ghost")
 	leave.Size = UDim2.fromOffset(120, 44)
@@ -152,14 +167,15 @@ function Hud.build(parent: Instance): Hud
 		Name = "Card",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 132),
-		Size = UDim2.new(0.92, 0, 0, 0),
+		Size = UDim2.new(0, 760, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Visible = false,
 		Parent = root,
 	})
-	make("UISizeConstraint", { MaxSize = Vector2.new(760, math.huge), Parent = card })
-	Kit.pad(24, 28).Parent = card
-	Kit.list(Enum.FillDirection.Vertical, 14).Parent = card
+	local cardPad = Kit.pad(24, 28)
+	cardPad.Parent = card
+	local cardList = Kit.list(Enum.FillDirection.Vertical, 14)
+	cardList.Parent = card
 
 	local header = make("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 1, Parent = card })
 	local categoryHolder = make("Frame", { Size = UDim2.new(0.6, 0, 1, 0), BackgroundTransparency = 1, Parent = header })
@@ -201,7 +217,7 @@ function Hud.build(parent: Instance): Hud
 		BackgroundColor3 = T.bg,
 		BackgroundTransparency = 0.25,
 		TextColor3 = T.text,
-		PlaceholderText = "Type a player's name…",
+		PlaceholderText = if Responsive.touch then "Tap to type a player's name…" else "Type a player's name…",
 		PlaceholderColor3 = T.muted,
 		FontFace = F.bodyBold,
 		TextSize = 24,
@@ -232,11 +248,13 @@ function Hud.build(parent: Instance): Hud
 		LayoutOrder = 2,
 		Parent = inputZone,
 	})
-	local HINT = "One answer per clue. Typos and missing accents are fine."
+	local HINT = "One answer per clue. Typos are fine: we'll suggest the right spelling."
+	local suggest = Suggest.build(inputZone, input, 3) -- autocorrect "Did you mean…?" card
 
 	-- zone 2: locked in
 	local lockedZone = make("Frame", {
 		Size = UDim2.new(1, 0, 0, 104),
+		Name = "Locked",
 		BackgroundColor3 = T.panel2,
 		BorderSizePixel = 0,
 		LayoutOrder = 6,
@@ -369,6 +387,121 @@ function Hud.build(parent: Instance): Hud
 	Kit.pad(10, 18).Parent = toast
 
 	---------------------------------------------------------------------------
+	-- Layout: fit the screen (phones get the compact layout), and keep the
+	-- answer box above the on-screen keyboard while typing.
+	---------------------------------------------------------------------------
+	local cardY = 132 -- where the clue card rests (changes with the screen)
+	local typing = false -- answer box focused on a touch screen
+	local stripCard = Vector2.new(118, 108)
+
+	-- Typing with an on-screen keyboard (phones always have one; a touch
+	-- laptop with a real keyboard doesn't need the card moved).
+	local function lifting(): boolean
+		return typing and (UserInputService.OnScreenKeyboardVisible or Responsive.compact)
+	end
+
+	local function placeCard(animate: boolean)
+		local y = cardY
+		local kb = Responsive.keyboardTop
+		local lifted = lifting()
+		header.Visible = not lifted
+		meta.Visible = not lifted
+		if lifted then
+			local knownKeyboard = kb < math.huge and kb > Responsive.height * 0.25
+			if knownKeyboard then
+				-- lift the card until the answer box clears the keyboard
+				local inputBottom = Responsive.toCanvasY(inputRow.AbsolutePosition.Y + inputRow.AbsoluteSize.Y) - (card.Position.Y.Offset - cardY)
+				local lift = math.max(0, inputBottom + 12 - kb)
+				y = math.max(8 - Responsive.insets.top, cardY - lift)
+			else
+				-- keyboard size unknown: put the card at the very top
+				y = 8 - Responsive.insets.top
+			end
+		end
+		local goal = UDim2.new(0.5, 0, 0, y)
+		if animate then
+			Kit.tween(card, 0.25, { Position = goal })
+		else
+			card.Position = goal
+		end
+	end
+
+	local function layout()
+		local compact = Responsive.compact
+		local bar = Responsive.topbar
+		-- top bar: beside Roblox's buttons, centred in their row
+		top.Position = UDim2.fromOffset(0, math.max(1, (bar - 56) / 2))
+		topPad.PaddingLeft = UDim.new(0, Responsive.topbarLeft + (if compact then 8 else 16))
+		topPad.PaddingRight = UDim.new(0, Responsive.topbarRight + (if compact then 12 else 24))
+		local below = math.max(bar, 58) -- first free y under the top bar row
+		cardY = below + (if compact then 12 else 20)
+
+		-- clue card: leave room at the sides for the Hint / Skip / Golden buttons
+		local reserve = if compact then 160 else 210
+		card.Size = UDim2.new(0, math.clamp(Responsive.width - reserve * 2, 420, 760), 0, 0)
+		cardPad.PaddingTop, cardPad.PaddingBottom = UDim.new(0, if compact then 16 else 24), UDim.new(0, if compact then 16 else 24)
+		cardPad.PaddingLeft, cardPad.PaddingRight = UDim.new(0, if compact then 20 else 28), UDim.new(0, if compact then 20 else 28)
+		cardList.Padding = UDim.new(0, if compact then 10 else 14)
+		prompt.TextSize = if compact then 30 else 38
+		inputRow.Size = UDim2.new(1, 0, 0, math.max(62, Responsive.TAP))
+		input.TextSize = if compact then 22 else 24
+		lockButton.Size = UDim2.new(0, if compact then 130 else 150, 1, 0)
+		input.Size = UDim2.new(1, -(lockButton.Size.X.Offset + 14), 1, 0)
+		lockedZone.Size = UDim2.new(1, 0, 0, if compact then 88 else 104)
+		leave.Size = UDim2.fromOffset(if compact then 112 else 120, if Responsive.touch then 52 else 44)
+		leave.Position = UDim2.new(0, 0, 0.5, 0)
+		leave.AnchorPoint = Vector2.new(0, 0.5)
+		placeCard(false)
+
+		-- player strip, waiting / full-time overlay, answer toasts
+		stripCard = if compact then Vector2.new(100, 88) else Vector2.new(118, 108)
+		strip.Size = UDim2.new(1, -40, 0, stripCard.Y + 4)
+		strip.Position = UDim2.new(0.5, 0, 1, if compact then -10 else -20)
+		overlay.Position = UDim2.new(0.5, 0, 0.5, below / 2 - 10)
+		podium.Size = UDim2.new(1, 0, 0, if compact then 176 else 220)
+		overlayTitle.TextSize = if compact then 34 else 44
+		countdown.Position = UDim2.new(0.5, 0, 0.5, below / 2 - 20)
+		toast.Position = UDim2.new(0.5, 0, 0, below + 6)
+		cabinet.layout(below)
+		standings.layout(below)
+	end
+	Responsive.watch(layout)
+
+	-- Touch screens: lift the card above the keyboard while typing, and
+	-- hide the small print so the clue and the box both fit.
+	local function setTyping(on: boolean)
+		if typing == on then
+			return
+		end
+		typing = on
+		placeCard(true)
+		task.defer(function()
+			placeCard(true) -- again once the smaller card has been laid out
+		end)
+	end
+	if Responsive.touch then
+		input.Focused:Connect(function()
+			setTyping(true)
+		end)
+		input.FocusLost:Connect(function()
+			setTyping(false)
+		end)
+		local function keyboardMoved()
+			if typing then
+				task.defer(function()
+					placeCard(true)
+				end)
+			end
+		end
+		-- the keyboard can take a moment to report its size
+		input.Focused:Connect(function()
+			task.delay(0.35, keyboardMoved)
+		end)
+		UserInputService:GetPropertyChangedSignal("OnScreenKeyboardVisible"):Connect(keyboardMoved)
+		UserInputService:GetPropertyChangedSignal("OnScreenKeyboardPosition"):Connect(keyboardMoved)
+	end
+
+	---------------------------------------------------------------------------
 	-- Behaviour
 	---------------------------------------------------------------------------
 	local current: Types.State = { phase = "lobby", round = 0, question = 0, questionsPerRound = Config.QUESTIONS_PER_ROUND, rows = {} }
@@ -430,30 +563,31 @@ function Hud.build(parent: Instance): Hud
 		for rank, row in s.rows do
 			local isMe = row.userId == me
 			local ringColor = if s.phase == "question" and row.answered then T.good elseif isMe then T.lime else T.edge
+			local small = stripCard.Y < 100
+			local avatarSize = if small then 40 else 48
 			local cardFrame = make("Frame", {
-				Size = UDim2.fromOffset(118, 108),
+				Size = UDim2.fromOffset(stripCard.X, stripCard.Y),
 				BackgroundColor3 = if row.isWinner then T.lime else T.glass,
 				BackgroundTransparency = if row.isWinner then 0 else 0.25,
 				LayoutOrder = rank,
 				Parent = strip,
 			}, { Kit.corner(20), Kit.stroke(if isMe then T.lime else (kitColor(row) or T.line), if isMe then 2 else 1, if isMe then 0 elseif kitColor(row) then 0.4 else 0.88) })
-			local av = Kit.avatar(row.userId, row.name, 48, ringColor)
+			local av = Kit.avatar(row.userId, row.name, avatarSize, ringColor)
 			av.AnchorPoint = Vector2.new(0.5, 0)
-			av.Position = UDim2.new(0.5, 0, 0, 10)
+			av.Position = UDim2.new(0.5, 0, 0, if small then 8 else 10)
 			av.Parent = cardFrame
 			if s.phase == "question" and row.answered then
-				local tick = Kit.text({ Text = "✓", FontFace = F.display, TextSize = 14, TextColor3 = T.ink, BackgroundColor3 = T.good, BackgroundTransparency = 0, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromOffset(20, 20), Position = UDim2.new(0.5, 12, 0, 40), Parent = cardFrame })
+				local tick = Kit.text({ Text = "✓", FontFace = F.display, TextSize = 14, TextColor3 = T.ink, BackgroundColor3 = T.good, BackgroundTransparency = 0, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromOffset(20, 20), Position = UDim2.new(0.5, 12, 0, avatarSize - 8), Parent = cardFrame })
 				Kit.corner().Parent = tick
 			end
 			local textColor = if row.isWinner then T.ink else T.text
 			if row.look and not row.isWinner then
 				-- level badge (VIPs get gold), top left in solo, under the rank online
-				local versusMode = s.mode == "online" or s.mode == "ranked"
-				Kit.text({ Text = `Lv{row.look.level}`, FontFace = F.heading, TextSize = 11, TextColor3 = if row.look.vip then T.gold else T.muted, Position = UDim2.fromOffset(10, if versusMode then 24 else 8), Size = UDim2.fromOffset(40, 14), Parent = cardFrame })
+				Kit.text({ Text = `Lv{row.look.level}`, FontFace = F.heading, TextSize = 11, TextColor3 = if row.look.vip then T.gold else T.muted, Position = UDim2.fromOffset(10, if versusMode(s.mode) then 24 else 8), Size = UDim2.fromOffset(40, 14), Parent = cardFrame })
 			end
-			Kit.text({ Text = row.name, FontFace = F.bodyBold, TextSize = 15, TextColor3 = if row.isWinner then textColor else (kitColor(row) or textColor), TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Position = UDim2.fromOffset(6, 62), Size = UDim2.new(1, -12, 0, 18), Parent = cardFrame })
-			Kit.text({ Text = `{row.score} pts`, FontFace = F.heading, TextSize = 14, TextColor3 = if row.isWinner then T.ink else T.lime, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 82), Size = UDim2.new(1, 0, 0, 18), Parent = cardFrame })
-			if s.mode == "online" or s.mode == "ranked" then
+			Kit.text({ Text = row.name, FontFace = F.bodyBold, TextSize = 15, TextColor3 = if row.isWinner then textColor else (kitColor(row) or textColor), TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Position = UDim2.fromOffset(6, avatarSize + 14), Size = UDim2.new(1, -12, 0, 18), Parent = cardFrame })
+			Kit.text({ Text = `{row.score} pts`, FontFace = F.heading, TextSize = 14, TextColor3 = if row.isWinner then T.ink else T.lime, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, avatarSize + 32), Size = UDim2.new(1, 0, 0, 18), Parent = cardFrame })
+			if versusMode(s.mode) then
 				Kit.text({ Text = `#{rank}`, FontFace = F.heading, TextSize = 13, TextColor3 = if row.isWinner then T.ink else T.muted, Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(30, 16), Parent = cardFrame })
 				if row.wins > 0 then
 					Kit.text({ Text = `🏆{row.wins}`, TextSize = 13, TextColor3 = textColor, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 8), Size = UDim2.fromOffset(40, 16), Parent = cardFrame })
@@ -463,8 +597,8 @@ function Hud.build(parent: Instance): Hud
 	end
 
 	local function podiumColumn(order: number, place: number, row: Types.TableRow)
-		local heights = { 120, 90, 70 }
-		local col = make("Frame", { Size = UDim2.fromOffset(130, 220), BackgroundTransparency = 1, LayoutOrder = order, Parent = podium })
+		local heights = if Responsive.compact then { 92, 70, 54 } else { 120, 90, 70 }
+		local col = make("Frame", { Size = UDim2.new(0, 130, 1, 0), BackgroundTransparency = 1, LayoutOrder = order, Parent = podium })
 		local av = Kit.avatar(row.userId, row.name, if place == 1 then 64 else 52, if place == 1 then T.gold else T.edge)
 		av.AnchorPoint = Vector2.new(0.5, 1)
 		av.Position = UDim2.new(0.5, 0, 1, -(heights[place] + 26))
@@ -539,13 +673,19 @@ function Hud.build(parent: Instance): Hud
 				input.Text = ""
 				hint.Text = HINT
 				hint.TextColor3 = T.muted
-				card.Position = UDim2.new(0.5, 0, 0, 160)
-				Kit.tween(card, 0.45, { Position = UDim2.new(0.5, 0, 0, 132) })
+				if not typing then
+					card.Position = UDim2.new(0.5, 0, 0, cardY + 28)
+					Kit.tween(card, 0.45, { Position = UDim2.new(0.5, 0, 0, cardY) })
+				end
 				Kit.pop(card, 0.96)
 				Kit.whistle() -- referee's whistle: the clue is live
-				task.defer(function()
-					input:CaptureFocus()
-				end)
+				-- With a keyboard, start typing straight away. On a phone the
+				-- keyboard would cover the new clue, so wait for a tap.
+				if not Responsive.touch then
+					task.defer(function()
+						input:CaptureFocus()
+					end)
+				end
 			end
 		else
 			card.Visible = false
@@ -604,7 +744,11 @@ function Hud.build(parent: Instance): Hud
 
 		if s.phase == "waiting" then
 			local needed = s.needed or 1
-			showOverlay(MODE_LABEL[s.mode or "online"] or "ONLINE", "Waiting for players", `Need {needed} more player{if needed == 1 then "" else "s"} to kick off. Invite a friend, or warm up in solo.`, false, true)
+			if s.mode == "party" then
+				showOverlay("PARTY", "Waiting for your party", `Need {needed} more player{if needed == 1 then "" else "s"} to kick off. Party members can hop in from PARTY in the lobby.`, false, true)
+			else
+				showOverlay(MODE_LABEL[s.mode or "online"] or "ONLINE", "Waiting for players", `Need {needed} more player{if needed == 1 then "" else "s"} to kick off. Invite a friend, or warm up in solo.`, false, true)
+			end
 		elseif s.phase == "roundEnd" then
 			if newPhase then
 				Kit.clear(podium)
@@ -631,8 +775,13 @@ function Hud.build(parent: Instance): Hud
 				end
 			else
 				local winners = s.winners or {}
-				local title = if #winners == 0 then "No winner this time" elseif #winners == 1 then `{winners[1]} wins the round!` else "Shared win!"
-				showOverlay("FULL TIME", title, if #winners > 0 then "+1 win to the top of the table. Next round starts soon." else "Nobody scored. Next round starts soon.", true, false)
+				if s.mode == "duel" then
+					local title = if #winners == 0 then "No winner this time" elseif #winners == 1 then `{winners[1]} wins the duel!` else "It's a draw!"
+					showOverlay("DUEL OVER", title, "Back to the lobby in a moment. Fancy a rematch? Challenge them again from DUEL.", true, false)
+				else
+					local title = if #winners == 0 then "No winner this time" elseif #winners == 1 then `{winners[1]} wins the round!` else "Shared win!"
+					showOverlay("FULL TIME", title, if #winners > 0 then "+1 win to the top of the table. Next round starts soon." else "Nobody scored. Next round starts soon.", true, false)
+				end
 				if newPhase then
 					-- podium order: 2nd, 1st, 3rd
 					local order = { 2, 1, 3 }
@@ -652,6 +801,11 @@ function Hud.build(parent: Instance): Hud
 	end
 
 	local function onResult(result: Types.AnswerResult)
+		if result.verdict == "suggest" then
+			suggest.show(result.text, result.options or {})
+			return
+		end
+		suggest.hide()
 		if result.verdict == "locked" then
 			Kit.sound("lock")
 			return

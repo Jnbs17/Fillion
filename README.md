@@ -23,9 +23,48 @@ Roblox football trivia game. Name players who fit each clue across 7-question ro
 - After every clue a **leaderboard** shows the points so far this round.
 - **Online:** whoever is top of the table after clue 7 gets **1 win** (ties all get one). Online rounds start when 2 people are in.
 - **Solo:** same clues, just you. Your best round score is kept for the session.
-- Answers forgive capital letters, accents (`mbappe` is fine), spaces, a typo or two, and surnames only (`Haaland`).
+- Answers forgive capital letters, accents (`mbappe` is fine), spaces and surnames only (`Haaland`).
+- **Autocorrect:** misspell a name (`viegil van dilk`) and you get *"Did you mean Virgil van Dijk?"*. Your answer only counts once you press **Confirm**. A surname several players share (`Silva`) shows a choice. Suggestions come from the whole player list, so they never give away whether an answer is right. Settings: `MAX_SUGGESTIONS` and `CONFIRM_EXACT` in `Config.luau`.
+- **Music:** upbeat tracks from Roblox's free licensed music library play in a shuffled loop and go quieter while a clue is on screen. The small ♪ button in the bottom-left corner turns it off or on, and the game remembers each player's choice. To change the tracks, swap the IDs in `MUSIC.TRACKS` in `Config.luau` (find new ones in Studio's *Toolbox → Audio*, filtered to music).
 
 All the timings and rules live in [`src/shared/Config.luau`](src/shared/Config.luau).
+
+## Your own stadium
+
+Every trophy you win (solo or online) is **saved** and goes on show in **your own stadium**. Press **MY STADIUM** in the lobby.
+
+- Your trophies stand on a stage on the pitch, rarest in the middle. **The rarer the trophy, the grander it is:** bigger, on a taller plinth, shinier metal, then glowing trim, a slow turntable (Premier League up), sparkles (Europa League up) and, for the World Cup tier, a beam of light from the sky. Trophies you haven't won yet show as a glass outline.
+- **Stadiums** (all original designs with made-up names):
+
+  | Stadium | Tier | Feels like | Suggested price |
+  | --- | --- | --- | --- |
+  | Rec Ground | free | one small stand, a rail, four lamp posts | free |
+  | Harbourside Ground | low | compact coastal ground, about 11,000: four separate single-tier stands, open corners, right on the pitch | 149 Robux |
+  | Foundry Park | mid | big old city ground, about 42,000: tiered sides and a huge single-tier end behind a red-brick gabled front | 399 Robux |
+  | Crown Hill Arena | high | a giant, about 61,000: a towering three-tier main stand, a vast single-tier end (The Hill), filled-in corners, big screens | 999 Robux |
+
+  Their size and layout are modelled on the grounds you named (Bournemouth's, Aston Villa's and Liverpool's), but they don't use those clubs' names, crests, sponsors or colours as branding. Roblox's rules don't allow selling other people's trademarks or brands for Robux, and a game that does can be taken down.
+- **Customise** (the CUSTOMISE tab): seat colour, accent lights, pitch pattern (stripes, plain, wide stripes, checks, rings) and floodlights (warm, daylight, your accent colour, or party lights that cycle colours). Owning a bigger stadium unlocks more options.
+- **Visit** other players in the server from the buttons at the bottom of the stadium screen.
+
+The stadium list, prices and options are in [`src/shared/Stadiums.luau`](src/shared/Stadiums.luau).
+
+### Selling stadiums for Robux
+
+Each paid stadium is a **Game Pass** (bought once, kept for good). Until you set them up, paid stadiums say *Coming soon* in the live game; in Studio there is a free **TEST UNLOCK** button so you can try them (test unlocks are never saved).
+
+1. Publish the game (*File → Publish to Roblox*).
+2. Go to the Creator Dashboard (https://create.roblox.com/dashboard/creations), open the game, then **Monetization → Passes → Create a Pass**. Make one each for *Harbourside Ground*, *Foundry Park* and *Crown Hill Arena*, with a picture (a screenshot of the stadium works).
+3. Open each pass, go to **Sales**, switch **Item for Sale** on and set the price.
+4. Copy each pass's **ID** (the number in its page address) into `gamePassId` for that stadium in `src/shared/Stadiums.luau`, save, and publish again.
+
+The price shown in the game comes straight from Roblox, so changing it on the dashboard is enough.
+
+### Saving
+
+Trophies, your chosen stadium and your customisation are saved with DataStores (`src/server/Data/Profiles.luau`): retries with backoff, `UpdateAsync` only, a session lock so joining a new server can't lose or copy data, autosave every minute, and a save when you leave or the server shuts down. If a save can't load, the player is asked to rejoin instead of playing on a blank profile.
+
+To test saving in Studio, turn on *Game Settings → Security → Enable Studio Access to API Services* (the game must be published first). Without it, Studio plays on a fresh profile that isn't saved, and the Output says so.
 
 ## Progression, ranked and the shop
 
@@ -45,7 +84,7 @@ Everything here is saved between visits (see *Saving progress* below). Numbers l
 - **Helpers.** A **hint** (position, nation and first letter of a right answer; solo and online), a **skip** (a new clue; solo only) and a **Golden Answer** (locks in the rarest right answer for you, so a big trophy; solo and online), each once per round. Never in Ranked or the Daily 7.
 - **Referee whistle** when each clue appears. It's made from a built-in Roblox sound so there's nothing to license; to use a real whistle recording, set `WHISTLE_SOUND_ID` in `Config.luau` (instructions there).
 - **Game passes.** VIP (gold title, +10% XP, a free hint a day), Double Coins. Extra Stadium Space is ready but hidden until stadiums support it.
-- **Stadium visits.** Leaderboard rows get a **Visit** button once personal stadiums are plugged in (`src/server/Progression/StadiumBridge.luau`).
+- **Stadium visits.** Leaderboard rows have a **Visit** button for players in your server (`src/server/Progression/StadiumBridge.luau`).
 
 In the lobby, your level, coins and streak are top right, with the **HUB** button. The Daily 7, Ranked and Shop buttons sit under the two play cards.
 
@@ -66,6 +105,25 @@ All Robux ids in `Settings.luau` and `Catalog.luau` are **0** for now. While an 
 5. Save, sync, publish. Test purchases in Studio are free and don't charge you.
 
 Prices in the files are only suggestions shown until the id is set; the real price is whatever you set on the dashboard. Purchases are handled on the server (`Shop.luau`): each one is granted once, saved straight away, and only then confirmed to Roblox, so nobody loses or double-gets a purchase.
+
+## Tutorial, parties and duels
+
+Numbers live in [`src/shared/Social/Settings.luau`](src/shared/Social/Settings.luau).
+
+- **Tutorial.** Five quick cards (about 30 seconds): the clue, one answer + LOCK IN, typos and "Did you mean…?" + Confirm, trophies and rarity, and how to win. It opens by itself the first time someone plays, gives a one-off 50 coins, and the **?** button in the lobby opens it again. The last card has a **Play a practice round** button.
+- **Parties.** Press **PARTY** in the lobby. Make a party, invite people in this server (friends are listed first) or friends from Roblox. Up to 8 players. The leader presses **Start party game** for private rounds that keep coming, like online play. Hints and Golden Answers work; ranked rules don't apply.
+- **Duels.** Press **DUEL**. Challenge anyone in this server, or **Find an opponent** to be paired with someone else searching (you can play solo while you wait). One round, 1v1, best score wins; a tie is a draw. No helpers. Leaving mid-duel hands the other player the win. Your duels played and won are saved.
+- **Playing with friends pays.** A party or duel round with a Roblox friend earns **+10% XP**.
+- **Friend invites.** "Invite friends" opens Roblox's own invite prompt. When a friend joins from it:
+  - if they're brand new, they get a **welcome gift** (150 coins + a Golden Answer);
+  - once they've played a round with at least one right answer, **you** get 200 coins + a hint, wherever you are (even in another server or offline: it waits for you);
+  - 1, 3 and 5 friends unlock the **Captain** title, **Squad Teal** kit and **Talisman** title.
+  - Each friend only counts once, up to 25 friends and 5 a day, so alt accounts can't farm it. Who invited whom comes from Roblox itself (`GetJoinData().ReferredByPlayerId`), not from anything a player's screen sends.
+  - If they land in your server they get a pop-up to join your party (or your duel, if you sent a duel invite). If Roblox puts them in a different server, they get a **Join them** button that moves them to yours.
+
+**Show the reward on Roblox's invite screen (optional, after publishing).** Roblox can show an "invite reward" banner on its invite prompt. On the [Creator Dashboard](https://create.roblox.com/dashboard/creations) open the game, then *Engagement → Referral Rewards*, add a banner that says what the game really gives (e.g. "Your friend gets 150 coins. You get 200 coins when they play a round."), set the limit to 25, and publish it. The game must have been public for at least a day. Roblox's guide: [Friend invite rewards](https://create.roblox.com/docs/production/promotion/referral-system). If you change the rewards in `Settings.luau`, update the banner too, because it has to match.
+
+Invites and the friend list don't work in Studio's play-test (they need the live Roblox app). To test parties and duels in Studio, start **2 or 3 players** (see Step 3) and invite each other from the **People in this server** list.
 
 ---
 
@@ -112,11 +170,29 @@ The code lives here as normal files. **Rojo** is a small tool that copies those 
 
 - **Solo:** press **Play** (F5). You see the lobby; click **PLAY SOLO**.
 - **Online with 2 players:** go to the **Test** tab, set *Clients and Servers* to **2 Players**, then click **Start**. Two game windows open: click **PLAY ONLINE** in both. Close them with **Cleanup** when done.
+- **Parties and duels:** start 2 or 3 players the same way. In one window press **PARTY → Invite** next to another player and accept the pop-up in their window, then **Start party game**. For a duel, press **DUEL → ⚔️ Duel** next to someone, or **Find an opponent** in two windows.
+- **Tutorial:** it opens on your first visit. In Studio without saving (see *Saving progress*) it opens every test; press **Skip** to get past it, or the **?** button to see it again.
 - The **Output** window (*View → Output*) should say `[Fillion] 162 players loaded`. Errors show up there in red.
+
+### Step 3b: check it on phones and tablets
+
+Most Roblox players are on phones, so check every screen on a few devices before publishing. Studio's **Device Simulator** does this without a phone ([Roblox's guide](https://create.roblox.com/docs/studio/device-simulator)):
+
+1. Turn it on once: *File → Beta Features*, tick **New Device Simulator**, restart Studio. A device toolbar appears above the game view. (Older Studio: *Test tab → Device*.)
+2. Click **Phone**, then the device chip to pick one. Try a **Flagship** phone (it has a notch) and an **Entry level** one (small screen). Click **Rotate** until it's in **landscape**: Fillion always runs in landscape on phones and tablets.
+3. Press **Play** and go through every screen: the lobby, a solo round (clue, typing, trophy cabinet, leaderboard, full time), and the **HUB** with each tab (Profile, Daily, Ranked, Leaderboards, Shop, Season Pass, Locker).
+4. Click the answer box. The simulator shows the phone's on-screen keyboard: the clue and the answer box should move up and stay visible above it.
+5. Repeat with a tablet, then pick **Current device** and resize the Studio window to check your computer's view.
+
+What to look for: nothing hidden behind the notch or Roblox's top-left buttons, every button easy to tap, and no text cut off. For a final check, publish the place (Step 4, it can stay private) and open it in the Roblox app on your own phone.
+
+How it works: `src/client/Responsive.luau` measures the screen and scales every screen to fit, keeps things inside the safe area (notches, rounded corners, the iPhone home bar), and puts our top bar in the same row as Roblox's buttons. Short screens (phones) get tighter "compact" layouts, and touch screens get taller buttons. When you type an answer on a phone, the clue card moves up above the keyboard and the small print hides until you're done.
 
 ### Step 4: publish
 
 When you are happy: *File → Publish to Roblox*, give it a name, and set it to public in the Creator Dashboard when you want others to play.
+
+To let the game remember each player's music choice while you test in Studio, turn on *Game Settings → Security → Enable Studio Access to API Services* (this needs the game published once). Without it everything still works; the choice just isn't saved between visits.
 
 ---
 
@@ -127,10 +203,15 @@ default.project.json        tells Rojo where each folder goes in Studio
 src/shared/                 ReplicatedStorage.Shared (server and screens)
     Config.luau             timings and rules: change numbers here
     Types.luau              shapes of the messages the server sends
+    Stadiums.luau           the stadiums, prices (Game Pass IDs) and customise options
+    ProfileSchema.luau      what is saved per player, and cleaning old/bad saves
 src/server/                 ServerScriptService.Server (players can't see this)
     Main.server.luau        start-up, matches, checks every player message
     Net.luau                RemoteEvents + anti-spam limiter
+    PlayerPrefs.luau        saves each player's music on/off choice
     World.luau              the floodlit stadium in the background
+    StadiumService.luau     your own stadium: trophies, owning, customising, visiting
+    Data/Profiles.luau      saving each player's trophies and stadium (DataStore)
     Data/Players.luau       hand-written players (add or fix players here); joins all the data
     Data/WikidataPlayers*.luau  ~4,750 more players, generated from Wikidata
     Data/Clubs.luau         which country each club plays in (generated)
@@ -140,7 +221,7 @@ src/server/                 ServerScriptService.Server (players can't see this)
     Game/AnswerMatcher.luau matching typed answers to players
     Game/QuestionBank.luau  making the clues
     Game/Rarity.luau        how niche an answer is (which trophy it wins)
-    Game/Match.luau         rounds, scoring, solo, online, ranked and the Daily 7
+    Game/Match.luau         rounds, scoring, solo, online, ranked, Daily 7, party and duel
     Progression/            XP, streaks, ranked, events, season pass, shop
         Service.luau        the rules: rewards, buying, equipping, claiming
         Profiles.luau       safe saving (session lock, retries, autosave)
@@ -156,15 +237,29 @@ src/shared/Progression/     progression settings anyone can read
 src/client/                 StarterPlayerScripts.Client
     Main.client.luau        wires the screens to the server, camera
     Kit.luau                colours, fonts, buttons, animations, sounds
+    Responsive.luau         fits every screen to phones, tablets and computers
     Lobby.luau              the title screen
     Hud.luau                clue card, player strip, countdown, podium
+    Suggest.luau            the autocorrect "Did you mean…?" card
+    Music.luau              background music and the ♪ on/off button
     Cabinet.luau            the trophy cabinet reveal after each clue
     Trophy.luau             draws the seven trophies (grander each tier)
     Standings.luau          the leaderboard after each clue
+    StadiumScreen.luau      the MY STADIUM screen: shop, customise, visit, camera
+    StadiumBuilder.luau     builds the four stadiums from parts
+    TrophyModel.luau        the 3D trophies, grander as they get rarer
     Progression/Hub.luau    the Hub: profile, daily, ranked, boards, shop, pass, locker
     Progression/Controller.luau  lobby bar, helpers, toasts, cosmetic effects
-tests/run.luau              tests for the matcher, data and clues
+    Social/Controller.luau  PARTY / DUEL / ? buttons, invite and challenge pop-ups
+    Social/Panel.luau       the Party, Duel and Invite friends screen
+    Social/Tutorial.luau    the 30-second how-to-play cards
+src/server/Social/          (in ServerScriptService.Server)
+    Service.luau            parties, duels, invites, invite rewards, the tutorial flag
+    Referrals.luau          invite rewards waiting for inviters in other servers
+src/shared/Social/          Settings.luau (numbers), Rules.luau (reward rules), Types.luau
+tests/run.luau              tests for the matcher, data, clues, stadiums and saves
 tests/progression.luau      tests for levels, ranked, events, season pass
+tests/social.luau           tests for invite rewards and their caps
 tools/wikidata/             scripts that rebuild the generated data files
 ```
 
@@ -222,4 +317,5 @@ The tests check the matcher, the player lists (every club has a country, no club
 ```
 luau tests/run.luau
 luau tests/progression.luau
+luau tests/social.luau
 ```

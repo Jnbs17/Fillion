@@ -87,8 +87,15 @@ end
 --[[
 	Optimal string alignment distance: how many single-letter edits
 	(add, remove, change, swap two neighbours) turn a into b.
-	Stops early once it is sure the answer is above maxDistance.
+	Stops early once it is sure the answer is above maxDistance, and only
+	works out the cells near the diagonal (the rest can't be within range).
+	Reuses its row buffers, so a big lookup doesn't create garbage.
 ]]
+local rowA: { number } = {}
+local rowB: { number } = {}
+local rowC: { number } = {}
+local BIG = 1e9
+
 function AnswerMatcher.editDistance(a: string, b: string, maxDistance: number): number
 	local la, lb = #a, #b
 	if math.abs(la - lb) > maxDistance then
@@ -97,35 +104,73 @@ function AnswerMatcher.editDistance(a: string, b: string, maxDistance: number): 
 	if a == b then
 		return 0
 	end
-	local prevPrev: { number } = {}
-	local prev: { number } = table.create(lb + 1, 0)
+	local prevPrev, prev, cur = rowA, rowB, rowC
 	for j = 0, lb do
-		prev[j + 1] = j
+		prev[j + 1] = if j <= maxDistance then j else BIG
+		prevPrev[j + 1] = BIG
 	end
 	for i = 1, la do
-		local cur: { number } = table.create(lb + 1, 0)
-		cur[1] = i
-		local rowMin = i
+		local lo = math.max(1, i - maxDistance)
+		local hi = math.min(lb, i + maxDistance)
+		cur[1] = if i <= maxDistance then i else BIG
+		if lo > 1 then
+			cur[lo] = BIG -- cell just left of the band
+		end
+		local rowMin = cur[1]
 		local ai = string.byte(a, i)
-		for j = 1, lb do
+		local aPrev = if i > 1 then string.byte(a, i - 1) else -1
+		for j = lo, hi do
 			local bj = string.byte(b, j)
-			local cost = if ai == bj then 0 else 1
-			local v = math.min(prev[j + 1] + 1, cur[j] + 1, prev[j] + cost)
-			if i > 1 and j > 1 and ai == string.byte(b, j - 1) and string.byte(a, i - 1) == bj then
-				v = math.min(v, prevPrev[j - 1] + 1)
+			local v = prev[j] + (if ai == bj then 0 else 1)
+			local up = prev[j + 1] + 1
+			if up < v then
+				v = up
+			end
+			local left = cur[j] + 1
+			if left < v then
+				v = left
+			end
+			if j > 1 and ai == string.byte(b, j - 1) and aPrev == bj then
+				local swap = prevPrev[j - 1] + 1
+				if swap < v then
+					v = swap
+				end
 			end
 			cur[j + 1] = v
 			if v < rowMin then
 				rowMin = v
 			end
 		end
+		if hi + 2 <= lb + 1 then
+			cur[hi + 2] = BIG -- cell just right of the band
+		end
 		if rowMin > maxDistance then
 			return maxDistance + 1
 		end
-		prevPrev = prev
-		prev = cur
+		prevPrev, prev, cur = prev, cur, prevPrev
 	end
-	return prev[lb + 1]
+	local result = prev[lb + 1]
+	return if result > maxDistance then maxDistance + 1 else result
+end
+
+-- Which letters a key contains, as bits (a = bit 0 ... z = bit 25, digits share bit 26).
+local function letterMask(key: string): number
+	local mask = 0
+	for i = 1, #key do
+		local c = string.byte(key, i)
+		local bit = if c >= 97 and c <= 122 then c - 97 else 26
+		mask = bit32.bor(mask, bit32.lshift(1, bit))
+	end
+	return mask
+end
+
+local function countBits(x: number): number
+	local n = 0
+	while x ~= 0 do
+		x = bit32.band(x, x - 1)
+		n += 1
+	end
+	return n
 end
 
 -- How many typos we forgive depends on how long the typed answer is.
@@ -134,16 +179,21 @@ function AnswerMatcher.allowedTypos(length: number): number
 		return 0
 	elseif length <= 8 then
 		return 1
-	else
+	elseif length <= 12 then
 		return 2
+	else
+		return 3
 	end
 end
 
 export type Entry = { id: number, name: string }
 
+type KeyItem = { key: string, ids: { number }, mask: number }
+
 export type Index = {
-	keys: { { key: string, ids: { number } } },
+	keys: { KeyItem },
 	byKey: { [string]: { number } },
+	byLength: { [number]: { KeyItem } }, -- keys grouped by length, so typo search stays fast on big lists
 	full: { [string]: { number } }, -- whole names only, e.g. "pepe" for Pepe
 }
 
@@ -155,7 +205,14 @@ local function addKey(index: Index, key: string, id: number)
 	if not list then
 		list = {}
 		index.byKey[key] = list
-		table.insert(index.keys, { key = key, ids = list })
+		local item = { key = key, ids = list, mask = letterMask(key) }
+		table.insert(index.keys, item)
+		local bucket = index.byLength[#key]
+		if not bucket then
+			bucket = {}
+			index.byLength[#key] = bucket
+		end
+		table.insert(bucket, item)
 	end
 	if not table.find(list, id) then
 		table.insert(list, id)
@@ -168,7 +225,7 @@ end
 	plus any aliases ("RVP").
 ]]
 function AnswerMatcher.buildIndex(entries: { { id: number, name: string, aliases: { string }? } }): Index
-	local index: Index = { keys = {}, byKey = {}, full = {} }
+	local index: Index = { keys = {}, byKey = {}, byLength = {}, full = {} }
 	for _, entry in entries do
 		local norm = AnswerMatcher.normalize(entry.name)
 		addKey(index, compact(norm), entry.id)
@@ -188,42 +245,77 @@ function AnswerMatcher.buildIndex(entries: { { id: number, name: string, aliases
 	return index
 end
 
+export type LookupKind = "exact" | "corrected" | "none"
+
 --[[
-	Every player the typed text could mean. Exact matches win; if there are
-	none, the closest typo matches (within the allowed number of typos).
+	Look a typed answer up in the WHOLE player list (never just the players
+	who fit the clue, so a suggestion gives nothing away).
+
+	  "exact", ids      typed a name we know (any case/accents/spacing);
+	                    several ids if a surname is shared ("Silva")
+	  "corrected", ids  typo: the closest names, fewest edits first
+	  "none", {}        nothing close enough
+
+	Only keys within the allowed number of typos in LENGTH are compared, so
+	this stays quick even with thousands of players.
 ]]
-function AnswerMatcher.candidates(index: Index, typed: string): { number }
+function AnswerMatcher.lookup(index: Index, typed: string): (LookupKind, { number })
 	local key = compact(AnswerMatcher.normalize(typed))
 	if #key < 2 then
-		return {}
+		return "none", {}
 	end
 	local exact = index.byKey[key]
 	if exact then
-		return table.clone(exact)
+		-- Typing a player's whole name means that player, even when it is also
+		-- someone else's surname: "Pepe" is Pepe, not Nicolas Pépé.
+		local whole = index.full[key]
+		if #exact > 1 and whole and #whole == 1 then
+			return "exact", { whole[1] }
+		end
+		return "exact", table.clone(exact)
 	end
 	local maxTypos = AnswerMatcher.allowedTypos(#key)
 	if maxTypos == 0 then
-		return {}
+		return "none", {}
 	end
 	local best = maxTypos + 1
 	local found: { number } = {}
-	for _, item in index.keys do
-		local d = AnswerMatcher.editDistance(key, item.key, math.min(best, maxTypos))
-		if d < best then
-			best = d
-			found = table.clone(item.ids)
-		elseif d == best and d <= maxTypos then
-			for _, id in item.ids do
-				if not table.find(found, id) then
-					table.insert(found, id)
+	local mask = letterMask(key)
+	for len = #key - maxTypos, #key + maxTypos do
+		local bucket = index.byLength[len]
+		if bucket then
+			for _, item in bucket do
+				-- Quick filter: each edit can add or remove at most 2 different letters.
+				if countBits(bit32.bxor(mask, item.mask)) > 2 * math.min(best, maxTypos) then
+					continue
+				end
+				local d = AnswerMatcher.editDistance(key, item.key, math.min(best, maxTypos))
+				if d < best then
+					best = d
+					found = table.clone(item.ids)
+				elseif d == best then
+					for _, id in item.ids do
+						if not table.find(found, id) then
+							table.insert(found, id)
+						end
+					end
 				end
 			end
 		end
 	end
 	if best > maxTypos then
-		return {}
+		return "none", {}
 	end
-	return found
+	return "corrected", found
+end
+
+--[[
+	Every player the typed text could mean. Exact matches win; if there are
+	none, the closest typo matches (within the allowed number of typos).
+]]
+function AnswerMatcher.candidates(index: Index, typed: string): { number }
+	local _, ids = AnswerMatcher.lookup(index, typed)
+	return ids
 end
 
 export type Identified = "match" | "unknown" | "ambiguous"

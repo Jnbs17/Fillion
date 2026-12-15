@@ -21,8 +21,12 @@ local QuestionBank = require(script.Parent.Game.QuestionBank)
 local Match = require(script.Parent.Game.Match)
 local Progression = require(script.Parent.Progression.Service)
 local Calendar = require(ReplicatedStorage.Shared.Progression.Calendar)
+local StadiumService = require(script.Parent.StadiumService)
+local PlayerPrefs = require(script.Parent.PlayerPrefs)
+local Social = require(script.Parent.Social.Service)
 
 World.build()
+PlayerPrefs.start(Net.SetMusic, Net.allow) -- remembers music on/off
 
 -- Player list -> lookups (once, at start-up) ---------------------------------
 local entries = {}
@@ -90,16 +94,24 @@ local hooks: Match.Hooks = {
 	end,
 	-- progression: XP, streaks, ranked, events, looks (Progression/Service.luau)
 	onRoundStart = Progression.hooks.onRoundStart,
-	onRoundEnd = Progression.hooks.onRoundEnd,
+	onRoundEnd = function(kind, results)
+		Progression.hooks.onRoundEnd(kind, results)
+		Social.onRoundEnd(kind, results) -- duel record, invite rewards
+	end,
+	onForfeit = Social.onForfeit,
 	onLeave = Progression.hooks.onLeave,
 	boosts = Progression.hooks.boosts,
 	look = Progression.hooks.look,
-	-- the Daily 7 is one round: send everyone back to the lobby after it
+	-- the Daily 7 and duels are one round: send everyone back to the lobby after it
 	onFinished = function(_kind, players)
 		for _, player in players do
 			matchOf[player] = nil
 			Net.State:FireClient(player, lobbyState())
 		end
+		Social.pushAll()
+	end,
+	onTrophy = function(player, tier)
+		StadiumService.addTrophy(player, tier)
 	end,
 }
 
@@ -109,17 +121,52 @@ Progression.start({
 	end,
 })
 
--- Personal stadiums plug in here once both features are merged:
--- local StadiumBridge = require(script.Parent.Progression.StadiumBridge)
--- StadiumBridge.register({ visit = StadiumService.visit, hasStadium = StadiumService.hasStadium })
+-- Personal stadiums plug into progression (Visit buttons on the leaderboards)
+local StadiumBridge = require(script.Parent.Progression.StadiumBridge)
+StadiumBridge.register({ visit = StadiumService.visit, hasStadium = StadiumService.hasStadium })
 
 local function leave(player: Player)
 	local current = matchOf[player]
 	if current then
 		matchOf[player] = nil
 		current:remove(player)
+		Social.pushAll() -- friends see you're free
 	end
 end
+
+-- Parties and duels (Social/Service.luau) start and join matches through these.
+local function startMatch(kind: Types.Mode, players: { Player }, options: Match.Options?): Match.Match
+	local m = Match.new(kind, bank, index, hooks, options)
+	for _, player in players do
+		leave(player)
+		matchOf[player] = m
+		m:add(player)
+	end
+	return m
+end
+
+local function joinMatch(player: Player, m: Match.Match)
+	if matchOf[player] == m then
+		return
+	end
+	leave(player)
+	matchOf[player] = m
+	m:add(player)
+end
+
+Social.start({
+	matchOf = function(player)
+		return matchOf[player]
+	end,
+	toLobby = function(player)
+		leave(player)
+		if player.Parent then
+			Net.State:FireClient(player, lobbyState())
+		end
+	end,
+	startMatch = startMatch,
+	joinMatch = joinMatch,
+})
 
 local function joinOnline(player: Player)
 	leave(player)
@@ -203,6 +250,18 @@ Net.Submit.OnServerEvent:Connect(function(player: Player, text: unknown)
 	end
 	Progression.active(player)
 	m:submit(player, text)
+end)
+
+-- Confirm an autocorrect suggestion: `choice` must be a small whole number.
+Net.Confirm.OnServerEvent:Connect(function(player: Player, choice: unknown)
+	if typeof(choice) ~= "number" or choice ~= math.floor(choice) or choice < 1 or choice > Config.MAX_SUGGESTIONS then
+		return
+	end
+	local m = matchOf[player]
+	if not m or not Net.allow(player, "confirm", 4, 2) then
+		return
+	end
+	m:confirm(player, choice)
 end)
 
 Players.PlayerAdded:Connect(function(player)

@@ -22,6 +22,8 @@
 	  online  everyone in the server who joins, starts at 2 players
 	  ranked  like online, but your rating moves (no hints or skips)
 	  daily   the Daily 7: one round, the same clues for everyone today
+	  party   a private game for a party of friends, rounds keep coming
+	  duel    1v1, one round. If one player leaves mid-duel, the other wins
 
 	Hints and skips (useHelper) are once per round each. The progression
 	code decides who may use them; this file only applies them.
@@ -58,11 +60,13 @@ export type Hooks = {
 	sendResult: (Player, AnswerResult) -> (),
 	onRoundWin: (Player) -> (), -- online: add a win to the player's stats
 	onSoloScore: (Player, number) -> number, -- solo: record a score, returns best
+	onTrophy: (Player, number) -> (), -- a right answer won a trophy of this tier (for their stadium)
 	-- Optional extras used by progression (all may be nil):
 	onRoundStart: ((kind: Types.Mode, players: { Player }) -> ())?,
 	onRoundEnd: ((kind: Types.Mode, results: { RoundResult }) -> ())?,
 	onLeave: ((kind: Types.Mode, player: Player, midRound: boolean) -> ())?,
-	onFinished: ((kind: Types.Mode, players: { Player }) -> ())?, -- a one-round match (Daily 7) is over
+	onFinished: ((kind: Types.Mode, players: { Player }) -> ())?, -- a one-round match (Daily 7, duel) is over
+	onForfeit: ((kind: Types.Mode, winner: Player, quitter: Player) -> ())?, -- a duel opponent left mid-round
 	boosts: (() -> QuestionBank.Boosts?)?, -- this week's themed question weights
 	look: ((Player) -> Types.Look?)?, -- level, title and kit colour shown with each row
 }
@@ -70,6 +74,8 @@ export type Hooks = {
 export type Options = {
 	seed: number?, -- same seed = same clues (Daily 7)
 	oneRound: boolean?, -- stop after one round
+	minPlayers: number?, -- players needed to start (default: 1 alone, Config.MIN_PLAYERS_ONLINE against others)
+	forfeit: boolean?, -- duels: leaving mid-round hands the win to whoever is left
 }
 
 type Member = {
@@ -80,6 +86,7 @@ type Member = {
 	wins: number,
 	answerId: number?, -- the player they locked in this question
 	answeredAfter: number, -- seconds into the question when they answered
+	suggested: { key: string, ids: { number } }?, -- autocorrect options waiting for Confirm
 	best: number,
 	newBest: boolean,
 	joinedAt: number,
@@ -120,9 +127,9 @@ type MatchData = {
 
 export type Match = typeof(setmetatable({} :: MatchData, Match))
 
--- Online and ranked are played against others; solo and daily on your own.
+-- Online, ranked, party and duel are played against others; solo and daily on your own.
 local function versus(kind: Types.Mode): boolean
-	return kind == "online" or kind == "ranked"
+	return kind == "online" or kind == "ranked" or kind == "party" or kind == "duel"
 end
 Match.versus = versus
 
@@ -180,6 +187,7 @@ function Match.add(self: Match, player: Player)
 		wins = 0,
 		answerId = nil,
 		answeredAfter = 0,
+		suggested = nil,
 		best = 0,
 		newBest = false,
 		joinedAt = self.joinCounter,
@@ -203,9 +211,37 @@ function Match.remove(self: Match, player: Player)
 	self.members[player] = nil
 	if not versus(self.kind) then
 		self:stop()
+	elseif self.options.forfeit and self.alive then
+		-- a duel can't go on with one player: it's over
+		self:stop()
+		local left = next(self.members)
+		if left then
+			if midRound and self.hooks.onForfeit then
+				self.hooks.onForfeit(self.kind, left, player)
+			end
+			if self.hooks.onFinished then
+				self.hooks.onFinished(self.kind, { left })
+			end
+		end
 	else
 		self:broadcast()
 	end
+end
+
+-- Players needed before a round starts.
+function Match.minPlayers(self: Match): number
+	if self.options.minPlayers then
+		return self.options.minPlayers
+	end
+	return if versus(self.kind) then Config.MIN_PLAYERS_ONLINE else 1
+end
+
+function Match.isAlive(self: Match): boolean
+	return self.alive
+end
+
+function Match.has(self: Match, player: Player): boolean
+	return self.members[player] ~= nil
 end
 
 function Match.stop(self: Match)
@@ -259,7 +295,7 @@ function Match._stateFor(self: Match, member: Member, rows: { TableRow }): State
 		answersPossible = if showQuestion and q then q.count else nil,
 		endsAt = self.endsAt,
 		duration = self.duration,
-		needed = if self.phase == "waiting" then math.max(0, Config.MIN_PLAYERS_ONLINE - self:memberCount()) else nil,
+		needed = if self.phase == "waiting" then math.max(0, self:minPlayers() - self:memberCount()) else nil,
 		rows = rows,
 		myAnswer = if self.phase == "question" and member.answerId then self.bank.players[member.answerId].name else nil,
 		results = if self.phase == "reveal" then self.results else nil,
@@ -328,29 +364,79 @@ function Match.submit(self: Match, player: Player, typed: string)
 		return
 	end
 
-	local found, id = AnswerMatcher.identify(self.index, typed, q.valid)
-	if found == "unknown" or not id then
-		local text = if found == "ambiguous"
-			then "More than one player has that name: add a first name"
-			else "Not in our player list. Check the spelling?"
-		self.hooks.sendResult(player, { verdict = found :: any, text = text })
+	-- Look the answer up in the whole list. A correctly spelt name locks in;
+	-- a typo, or a surname several players share, needs a Confirm first.
+	local kind, ids = AnswerMatcher.lookup(self.index, typed)
+	if kind == "none" then
+		self.hooks.sendResult(player, { verdict = "unknown", text = "Not in our player list. Check the spelling?" })
+		return
+	end
+	if kind == "exact" and #ids == 1 and not Config.CONFIRM_EXACT then
+		self:_lockIn(member, ids[1])
 		return
 	end
 
+	-- Best guesses first: the better-known player, then A-Z.
+	local players = self.bank.players
+	table.sort(ids, function(a: number, b: number): boolean
+		local fa, fb = players[a].fame or 3, players[b].fame or 3
+		if fa ~= fb then
+			return fa < fb
+		end
+		return players[a].name < players[b].name
+	end)
+	local options: { number } = {}
+	local names: { string } = {}
+	for i = 1, math.min(#ids, Config.MAX_SUGGESTIONS) do
+		options[i] = ids[i]
+		names[i] = players[ids[i]].name
+	end
+	member.suggested = { key = q.key, ids = options }
+	local text = if kind == "exact"
+		then (if #ids > #options then "Lots of players have that name. Pick one or add a first name:" else "Which one do you mean?")
+		elseif #options == 1 then "Did you mean…"
+		else "Did you mean one of these?"
+	self.hooks.sendResult(player, { verdict = "suggest", text = text, options = names })
+end
+
+--[[
+	The player pressed Confirm on a suggestion. `choice` is its number (1, 2, ...).
+]]
+function Match.confirm(self: Match, player: Player, choice: number)
+	local member = self.members[player]
+	local q = self.question
+	if not member or self.phase ~= "question" or not q or member.answerId then
+		return
+	end
+	local suggested = member.suggested
+	-- the suggestion must be for this clue, and the choice one we offered
+	if not suggested or suggested.key ~= q.key then
+		return
+	end
+	local id = suggested.ids[choice]
+	if not id then
+		return
+	end
+	self:_lockIn(member, id)
+end
+
+function Match._lockIn(self: Match, member: Member, id: number)
 	-- A player we have no numbers for on a stat clue: don't call it wrong.
-	if q.unsure and q.unsure[id] and not q.valid[id] then
+	local q = self.question
+	if q and q.unsure and q.unsure[id] and not q.valid[id] then
 		local who = self.bank.players[id].name
-		self.hooks.sendResult(player, {
+		member.suggested = nil
+		self.hooks.sendResult(member.player, {
 			verdict = "unknown",
 			text = `We don't have {who}'s international stats yet. Try someone else!`,
 		})
 		return
 	end
-
 	member.answerId = id
+	member.suggested = nil
 	member.answeredAfter = os.clock() - self.questionStarted
 	local name = self.bank.players[id].name
-	self.hooks.sendResult(player, { verdict = "locked", name = name, text = name })
+	self.hooks.sendResult(member.player, { verdict = "locked", name = name, text = name })
 	self:broadcast() -- everyone sees that this player has answered (not what)
 end
 
@@ -469,6 +555,7 @@ function Match._scoreQuestion(self: Match, q: QuestionBank.Question)
 			m.gained = points
 			m.correct += 1
 			table.insert(m.tiers, tier)
+			self.hooks.onTrophy(m.player, tier)
 		end
 		table.insert(results, {
 			userId = m.player.UserId,
@@ -611,7 +698,7 @@ end
 
 function Match._run(self: Match)
 	while self.alive do
-		if versus(self.kind) and self:memberCount() < Config.MIN_PLAYERS_ONLINE then
+		if versus(self.kind) and self:memberCount() < self:minPlayers() then
 			if self.phase ~= "waiting" then
 				self.question = nil
 				self.questionNumber = 0

@@ -22,6 +22,7 @@
 	  event = "id"       the limited trophy for finishing that week's event
 	  season = true      a season pass reward (see SeasonPass.luau)
 	  playtime = true    a playtime reward (see Playtime.luau)
+	  invites = n        when n friends have joined from your invites (Social/Settings.luau)
 
 	Colours are hex strings ("#C8FF2E") so this file runs outside Roblox.
 	To add an item: copy a line, give it a new id, save.
@@ -43,6 +44,7 @@ export type Item = {
 	event: string?,
 	season: boolean?,
 	playtime: boolean?,
+	invites: number?,
 	-- how it looks
 	color: string?, -- kits, effects
 	emoji: string?, -- celebrations, effects
@@ -70,6 +72,8 @@ local ITEMS: { Item } = {
 	{ id = "title_vip", kind = "title", name = "VIP", vip = true },
 	{ id = "title_wc_hero", kind = "title", name = "World Cup Hero", event = "worldcup" },
 	{ id = "title_derby", kind = "title", name = "Derby King", event = "derby" },
+	{ id = "title_captain", kind = "title", name = "Captain", invites = 1 },
+	{ id = "title_talisman", kind = "title", name = "Talisman", invites = 5 },
 	{ id = "title_golden_boot", kind = "title", name = "Golden Boot", event = "goldenboot" },
 	{ id = "title_globetrotter", kind = "title", name = "Globetrotter", event = "world" },
 	{ id = "title_hall_of_fame", kind = "title", name = "Hall of Famer", event = "legends" },
@@ -87,6 +91,7 @@ local ITEMS: { Item } = {
 	{ id = "kit_lime", kind = "kit", name = "Lime Away", coins = 500, color = "#C8FF2E" },
 	{ id = "kit_sky", kind = "kit", name = "Sky Blue", coins = 500, color = "#78C8FF" },
 	{ id = "kit_crimson", kind = "kit", name = "Crimson Home", coins = 800, color = "#FF5C7A" },
+	{ id = "kit_squad", kind = "kit", name = "Squad Teal", invites = 3, color = "#2EE6D6" },
 	{ id = "kit_royal", kind = "kit", name = "Royal Purple", coins = 800, color = "#8466FF" },
 	{ id = "kit_orange", kind = "kit", name = "Total Orange", level = 12, color = "#FF963C" },
 	{ id = "kit_gold", kind = "kit", name = "Golden Kit", level = 25, color = "#FFCD46" },

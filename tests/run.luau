@@ -95,9 +95,68 @@ check("van surname", one("van dijk") == "Virgil van Dijk")
 local _, pepeId = AnswerMatcher.identify(index, "pepe", {})
 local _, peleId = AnswerMatcher.identify(index, "pele", {})
 check("short no typo", pepeId == idByName["Pepe"] and peleId == idByName["Pelé"])
+-- the game itself uses lookup (with autocorrect): the whole name locks in straight away
+local pepeKind, pepeIds = AnswerMatcher.lookup(index, "pepe")
+check("lookup whole name", pepeKind == "exact" and #pepeIds == 1 and pepeIds[1] == idByName["Pepe"])
 check("short not fuzzy", #AnswerMatcher.candidates(index, "kant") == 0)
 check("gibberish", #AnswerMatcher.candidates(index, "asdfghjk") == 0)
 check("too short", #AnswerMatcher.candidates(index, "a") == 0)
+
+-- autocorrect lookup ----------------------------------------------------------
+local function look(typed: string): (string, { string })
+	local kind, ids = AnswerMatcher.lookup(index, typed)
+	local names = {}
+	for _, id in ids do
+		table.insert(names, players[id].name)
+	end
+	return kind, names
+end
+local k, n = look("Wayne Rooney")
+check("lookup exact", k == "exact" and #n == 1 and n[1] == "Wayne Rooney", k)
+k, n = look("viegil van dilk")
+check("lookup corrects two typos", k == "corrected" and n[1] == "Virgil van Dijk", k .. " " .. tostring(n[1]))
+k, n = look("lewandoski")
+check("lookup corrects surname", k == "corrected" and n[1] == "Robert Lewandowski", k)
+k, n = look("ibrahimovicc")
+check("lookup corrects long surname", k == "corrected" and n[1] == "Zlatan Ibrahimović", k)
+k, n = look("silva")
+check("lookup shared surname gives several", k == "exact" and #n >= 2, k .. " " .. #n)
+k = look("qwertyuiop")
+check("lookup gibberish", k == "none", k)
+
+-- speed with a big list: 5,000 made-up players, 300 misspelt lookups
+do
+	local syllables = { "ka", "lo", "mi", "ne", "ro", "sa", "ti", "vu", "be", "do", "fa", "gu", "ha", "ji", "ze", "an", "el", "or" }
+	local rng = Random.new(99)
+	local function word(len: number): string
+		local out = {}
+		for _ = 1, len do
+			table.insert(out, syllables[rng:NextInteger(1, #syllables)])
+		end
+		return table.concat(out)
+	end
+	local big = {}
+	for id = 1, 5000 do
+		big[id] = { id = id, name = word(rng:NextInteger(2, 3)) .. " " .. word(rng:NextInteger(2, 4)) }
+	end
+	local t0 = os.clock()
+	local bigIndex = AnswerMatcher.buildIndex(big)
+	local built = os.clock() - t0
+	t0 = os.clock()
+	local found = 0
+	for i = 1, 300 do
+		local name = big[i * 13].name
+		local typo = string.sub(name, 1, 3) .. "x" .. string.sub(name, 5) -- one wrong letter
+		local kind, ids = AnswerMatcher.lookup(bigIndex, typo)
+		if kind ~= "none" and table.find(ids, i * 13) then
+			found += 1
+		end
+	end
+	local perLookup = (os.clock() - t0) / 300 * 1000
+	print(("big list: built in %.0f ms, %.2f ms per misspelt lookup, %d/300 corrected"):format(built * 1000, perLookup, found))
+	check("big list lookups stay fast (< 15 ms each)", perLookup < 15, tostring(perLookup))
+	check("big list corrects typos", found >= 290, tostring(found))
+end
 
 -- judging -------------------------------------------------------------------
 local realMadrid = {}
@@ -284,6 +343,50 @@ check("stat clues made", statSeen > 0)
 local i1 = QuestionBank.categoryOf("custom:HONOURS")
 check("custom category", i1 == "HONOURS", i1)
 check("new category", QuestionBank.categoryOf("clubDecade") == "ERAS")
+
+-- stadiums and saved profiles ------------------------------------------------
+local Stadiums = require("../src/shared/Stadiums")
+local ProfileSchema = require("../src/shared/ProfileSchema")
+
+check("4 stadiums", #Stadiums.LIST == 4)
+check("free stadium is tier 0", (Stadiums.byId(Stadiums.FREE) :: any).tier == 0)
+for i, s in Stadiums.LIST do
+	check("stadium tiers in order: " .. s.id, s.tier == i - 1)
+	check("paid stadium has a price: " .. s.id, s.tier == 0 or s.suggestedPrice > 0)
+end
+check("best tier, nothing owned", Stadiums.bestTier({}) == 0)
+check("best tier, mid owned", Stadiums.bestTier({ foundry = true }) == 2)
+check("best tier ignores junk", Stadiums.bestTier({ nonsense = true }) == 0)
+check("option ok", Stadiums.optionAllowed("seats", 1, 0))
+check("option locked", not Stadiums.optionAllowed("pitch", 5, 2))
+check("option unlocked", Stadiums.optionAllowed("pitch", 5, 3))
+check("option out of range", not Stadiums.optionAllowed("seats", 99, 3))
+check("option not whole", not Stadiums.optionAllowed("seats", 1.5, 3))
+check("option bad key", not Stadiums.optionAllowed("roof", 1, 3))
+check("option bad value type", not Stadiums.optionAllowed("seats", "1", 3))
+local cleaned = Stadiums.cleanCustom({ seats = 8, accent = 7, pitch = 2, lights = "x" }, 0)
+check("clean custom drops locked", cleaned.seats == 1 and cleaned.accent == 1)
+check("clean custom keeps allowed", cleaned.pitch == 2 and cleaned.lights == 1)
+
+local fresh = ProfileSchema.clean(nil) :: any
+check("new profile", fresh ~= nil and fresh.stadium == "rec" and #fresh.trophies == 7 and fresh.trophies[7] == 0)
+local fromJunk = ProfileSchema.clean({
+	version = 1,
+	trophies = { 3, -2, 1.7, "x", 0 / 0, 5, 1e99 },
+	stadium = "wembley",
+	owned = { "crown", "crown", "rec", "fake", 7 },
+	custom = { seats = 2, pitch = 99 },
+}) :: any
+check("trophies cleaned", fromJunk.trophies[1] == 3 and fromJunk.trophies[2] == 0 and fromJunk.trophies[3] == 1 and fromJunk.trophies[4] == 0 and fromJunk.trophies[5] == 0 and fromJunk.trophies[6] == 5 and fromJunk.trophies[7] == ProfileSchema.MAX_TROPHIES)
+check("unknown stadium -> free", fromJunk.stadium == "rec")
+check("owned de-duplicated, free and junk dropped", #fromJunk.owned == 1 and fromJunk.owned[1] == "crown")
+check("custom cleaned", fromJunk.custom.seats == 2 and fromJunk.custom.pitch == 1)
+check("newer save is not touched", ProfileSchema.clean({ version = ProfileSchema.VERSION + 1 }) == nil)
+local copy = ProfileSchema.serialise(fromJunk)
+copy.trophies[1] = 999
+check("serialise copies", fromJunk.trophies[1] == 3)
+local roundTrip = ProfileSchema.clean(ProfileSchema.serialise(fromJunk)) :: any
+check("round trip", roundTrip.trophies[6] == 5 and roundTrip.owned[1] == "crown" and roundTrip.custom.seats == 2)
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 print(
