@@ -58,13 +58,14 @@ local Settings = {
 		START_RATING = 1000,
 		K = 32, -- how fast ratings move
 		LEAVE_PENALTY = 20, -- leaving a ranked round early costs this much rating
+		SEASON_WEEKS = 8, -- ranked ratings ease back towards the start every 8 weeks
 	},
 
 	-- Season pass -------------------------------------------------------------
 	SEASON = {
-		WEEKS = 8, -- a season lasts 8 weeks
+		DAYS = 14, -- a season lasts 14 days; each has its own theme (SeasonPass.luau)
 		TIERS = 30,
-		XP_PER_TIER = 400, -- season XP is the same XP you earn anywhere
+		XP_PER_TIER = 150, -- season XP is the same XP you earn anywhere (about 3 rounds a day finishes the pass)
 	},
 
 	-- Leaderboards ------------------------------------------------------------

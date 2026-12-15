@@ -86,9 +86,16 @@ check("week of 14 Dec 2026", Calendar.week(MON_14_DEC_2026) == 2971, tostring(Ca
 check("Sunday is the same week", Calendar.week(MON_14_DEC_2026 + 6 * 86400 + 86399) == 2971)
 check("next Monday is a new week", Calendar.week(MON_14_DEC_2026 + 7 * 86400) == 2972)
 check("season 1 starts 14 Dec 2026", Calendar.season(MON_14_DEC_2026) == 1)
-check("season 2 starts 8 weeks later", Calendar.season(MON_14_DEC_2026 + 8 * 7 * 86400) == 2)
+check("season 1 lasts 14 days", Calendar.season(MON_14_DEC_2026 + 14 * 86400 - 1) == 1)
+check("season 2 starts 14 days later", Calendar.season(MON_14_DEC_2026 + 14 * 86400) == 2)
+check("season 3 starts 28 days later", Calendar.season(MON_14_DEC_2026 + 28 * 86400) == 3)
+check("before launch is season 1", Calendar.season(MON_14_DEC_2026 - 86400) == 1)
+check("seconds to next season mid-season", Calendar.secondsToNextSeason(MON_14_DEC_2026 + 3 * 86400 + 3600) == 11 * 86400 - 3600)
+check("ranked season 1 lasts 8 weeks", Calendar.rankedSeason(MON_14_DEC_2026 + 8 * 7 * 86400 - 1) == 1)
+check("ranked season 2 starts 8 weeks later", Calendar.rankedSeason(MON_14_DEC_2026 + 8 * 7 * 86400) == 2)
+check("seconds to next ranked season", Calendar.secondsToNextRankedSeason(MON_14_DEC_2026) == 8 * 7 * 86400)
 check("seconds to next week on Monday", Calendar.secondsToNextWeek(MON_14_DEC_2026) == 7 * 86400)
-check("seconds to next season", Calendar.secondsToNextSeason(MON_14_DEC_2026) == 8 * 7 * 86400, tostring(Calendar.secondsToNextSeason(MON_14_DEC_2026)))
+check("seconds to next season", Calendar.secondsToNextSeason(MON_14_DEC_2026) == 14 * 86400, tostring(Calendar.secondsToNextSeason(MON_14_DEC_2026)))
 check("daily seed changes daily", Calendar.dailySeed(MON_14_DEC_2026) ~= Calendar.dailySeed(MON_14_DEC_2026 + 86400))
 check("daily seed same all day", Calendar.dailySeed(MON_14_DEC_2026 + 10) == Calendar.dailySeed(MON_14_DEC_2026 + 86000))
 local seenEvents = {}
@@ -123,29 +130,46 @@ for _, item in Catalog.items do
 end
 
 -- Season pass -----------------------------------------------------------------------------
-for tier = 1, Settings.SEASON.TIERS do
-	local free, premium = SeasonPass.rewards(tier)
-	for _, r in { free, premium } do
-		if r.kind == "item" then
-			local item = Catalog.get(r.id or "")
-			check(`tier {tier} item exists`, item ~= nil and item.season == true, r.id)
-		else
-			check(`tier {tier} amount`, (r.amount or 0) > 0)
+local themeIds: { [string]: boolean } = {}
+for n, theme in SeasonPass.THEMES do
+	check("theme id is unique: " .. theme.id, not themeIds[theme.id])
+	themeIds[theme.id] = true
+	check("season n has theme n", SeasonPass.theme(n).id == theme.id)
+	check("themes repeat", SeasonPass.theme(n + #SeasonPass.THEMES).id == theme.id)
+	local ownItems = 0
+	for tier = 1, Settings.SEASON.TIERS do
+		local free, premium = SeasonPass.rewards(tier, n)
+		for _, r in { free, premium } do
+			if r.kind == "item" then
+				local item = Catalog.get(r.id or "")
+				check(`{theme.id} tier {tier} item exists`, item ~= nil and item.season == true, r.id)
+				if item and item.theme then
+					check(`{theme.id} tier {tier} item is this theme's`, item.theme == theme.id, r.id)
+					ownItems += 1
+				end
+			else
+				check(`{theme.id} tier {tier} amount`, (r.amount or 0) > 0)
+			end
 		end
 	end
+	check("theme has 5 own rewards: " .. theme.id, ownItems == 5, tostring(ownItems))
 end
+check("season 1 is Winter Cup", SeasonPass.theme(1).id == "winter")
 local seasonItems = 0
 for _, item in Catalog.items do
 	if item.season then
 		seasonItems += 1
+		check("season item theme exists: " .. item.id, item.theme == nil or themeIds[item.theme] == true)
 		local found = false
-		for tier = 1, Settings.SEASON.TIERS do
-			local free, premium = SeasonPass.rewards(tier)
-			if free.id == item.id or premium.id == item.id then
-				found = true
+		for n = 1, #SeasonPass.THEMES do
+			for tier = 1, Settings.SEASON.TIERS do
+				local free, premium = SeasonPass.rewards(tier, n)
+				if free.id == item.id or premium.id == item.id then
+					found = true
+				end
 			end
 		end
-		check("season item is on the pass: " .. item.id, found)
+		check("season item is on a pass: " .. item.id, found)
 	end
 end
 check("season items exist", seasonItems > 0)

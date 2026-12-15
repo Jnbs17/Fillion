@@ -92,12 +92,13 @@ local function refresh(data: Data, now: number)
 	if data.season.number ~= season then
 		data.season = { number = season, xp = 0, premium = false, claimedFree = {}, claimedPremium = {} }
 	end
-	if data.ranked.season ~= season then
+	local rankedSeason = Calendar.rankedSeason(now)
+	if data.ranked.season ~= rankedSeason then
 		if data.ranked.season ~= 0 then
 			-- soft reset: everyone moves halfway back to the start
 			data.ranked.rating = math.floor((data.ranked.rating + Settings.RANKED.START_RATING) / 2)
 		end
-		data.ranked.season = season
+		data.ranked.season = rankedSeason
 		data.ranked.games = 0
 		data.ranked.wins = 0
 	end
@@ -750,7 +751,7 @@ local function claim(player: Player, data: Data, tier: unknown, track: unknown):
 		return { ok = false, message = "Already claimed" }
 	end
 	table.insert(list, tier)
-	local free, premium = SeasonPass.rewards(tier)
+	local free, premium = SeasonPass.rewards(tier, data.season.number)
 	grantReward(player, data, if track == "free" then free else premium)
 	return { ok = true, message = `Tier {tier} reward claimed!` }
 end
@@ -787,7 +788,7 @@ local function board(player: Player, data: Data, kind: unknown, scope: unknown):
 			resetsIn = if boardKind == "weekly"
 				then Calendar.secondsToNextWeek(now)
 				elseif boardKind == "daily" then Calendar.secondsToNextDay(now)
-				else Calendar.secondsToNextSeason(now),
+				else Calendar.secondsToNextRankedSeason(now),
 			note = if Profiles.isOffline() then "Leaderboards need DataStore access (they work in the live game)" else nil,
 		},
 	}

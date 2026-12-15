@@ -225,6 +225,15 @@ local function preview(parent: Instance, item: Catalog.Item)
 end
 
 -- How to get an item, in words.
+local function themeName(id: string): string?
+	for _, theme in SeasonPass.THEMES do
+		if theme.id == id then
+			return theme.name
+		end
+	end
+	return nil
+end
+
 local function howToGet(item: Catalog.Item): string
 	if item.free then
 		return "Free"
@@ -239,7 +248,8 @@ local function howToGet(item: Catalog.Item): string
 	elseif item.event then
 		return "Limited event trophy"
 	elseif item.season then
-		return "Season pass reward"
+		local theme = if item.theme then themeName(item.theme) else nil
+		return if theme then `{theme} season reward` else "Season pass reward"
 	elseif item.playtime then
 		return "Playtime reward"
 	elseif item.invites then
@@ -679,16 +689,18 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 	-- Season pass --------------------------------------------------------------------------
 	local function renderPass(s: PTypes.Snapshot)
 		local se = s.season
-		local top = card(content, 1, T.violet)
-		label(top, `🎟️  <b>SEASON {se.number}</b>   <font color="#96A0B6">ends in {duration(se.endsIn)}</font>`, 24, T.text, F.display, 1)
+		local theme = SeasonPass.theme(se.number)
+		local top = card(content, 1, hexColor(theme.color))
+		label(top, `{theme.emoji}  <b>SEASON {se.number}: {string.upper(theme.name)}</b>   <font color="#96A0B6">ends in {duration(se.endsIn)}</font>`, 24, T.text, F.display, 1)
+		label(top, theme.blurb, 15, hexColor(theme.color), F.bodyBold, 2)
 		local into = se.seasonXp - se.tier * se.xpPerTier
 		if se.tier < se.tiers then
-			bar(top, into / se.xpPerTier, T.violet, 2, 12)
-			label(top, `Tier {se.tier} of {se.tiers}  ·  {into} / {se.xpPerTier} XP to the next tier. All XP counts.`, 15, T.muted, F.body, 3)
+			bar(top, into / se.xpPerTier, hexColor(theme.color), 3, 12)
+			label(top, `Tier {se.tier} of {se.tiers}  ·  {into} / {se.xpPerTier} XP to the next tier. All XP counts.`, 15, T.muted, F.body, 4)
 		else
-			label(top, "Every tier done this season!", 15, T.gold, F.body, 3)
+			label(top, "Every tier done this season!", 15, T.gold, F.body, 4)
 		end
-		local r = row(top, 4, ROW_H)
+		local r = row(top, 5, ROW_H)
 		if se.premium then
 			label(r, "✅ Premium track unlocked this season", 16, T.good, F.heading, 1)
 		else
@@ -705,7 +717,7 @@ function Hub.build(parent: Instance, deps: Deps): Hub
 
 		local list = card(content, 2)
 		for tier = 1, se.tiers do
-			local free, premium = SeasonPass.rewards(tier)
+			local free, premium = SeasonPass.rewards(tier, se.number)
 			local reached = se.tier >= tier
 			local line = make("Frame", { Size = UDim2.new(1, 0, 0, ROW_H), BackgroundTransparency = 1, LayoutOrder = tier, Parent = list })
 			Kit.text({ Text = `{tier}`, FontFace = F.display, TextSize = 20, TextColor3 = if reached then T.lime else T.muted, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(0, 40, 1, 0), Parent = line })
