@@ -1,0 +1,11 @@
+# Rojo build output
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+sourcemap.json
+
+# Roblox Studio lock files
+*.lock
+
+.DS_Store
