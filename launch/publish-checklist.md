@@ -48,7 +48,7 @@ Do this for **each row** of the table below:
 | [ ] | VIP | `vip.png` | **199** | Gold VIP title, +10% XP on every round and a free hint every day. | `src/shared/Progression/Settings.luau` → `PASSES` → `vip` → `id` |
 | [ ] | Double Coins | `doubleCoins.png` | **249** | Earn twice the coins from every round, forever. | `Settings.luau` → `PASSES` → `doubleCoins` → `id` |
 | [ ] | Harbourside Ground | `stadium_harbour.png` | **149** | Unlock Harbourside Ground: a tight, noisy seaside stadium for your trophies. | `src/shared/Stadiums.luau` → `harbour` → `gamePassId` |
-| [ ] | Foundry Park | `stadium_foundry.png` | **399** | Unlock Foundry Park: a grand old city ground with a huge single-tier end. | `Stadiums.luau` → `foundry` → `gamePassId` |
+| [ ] | Foundry Park | `stadium_foundry.png` | **349** | Unlock Foundry Park: a grand old city ground with a huge single-tier end. | `Stadiums.luau` → `foundry` → `gamePassId` |
 | [ ] | Crown Hill Arena | `stadium_crown.png` | **999** | Unlock Crown Hill Arena: a giant three-tier stadium for your trophy collection. | `Stadiums.luau` → `crown` → `gamePassId` |
 
 **Skip for now: Extra Stadium Space** (`extraStadiumSpace`). It's hidden in the game until stadiums support it. Its icon is ready (`extraStadiumSpace.png`, suggested 149 Robux) for when it is.
@@ -133,7 +133,7 @@ The prices are the ones already in the code, checked against what's normal on Ro
 - **Small packs at 25–59** are impulse buys. A first purchase matters most, so keep one cheap thing in the shop.
 - **Coins scale up**: 49 for 500, 129 for 1,500, 349 for 5,000. Bigger packs give more coins per Robux, which is what players expect.
 - **VIP 199 and Double Coins 249** sit in the usual 149–299 range for one-off perk passes.
-- **Stadiums 149 / 399 / 999** give a cheap entry, a mid option, and one big show-off item.
+- **Stadiums 149 / 349 / 999** give a cheap entry, a mid option, and one big show-off item.
 - **Season pass 199** every 14 days (about 400 Robux a month for someone who buys every season). Each season has its own theme and cosmetics, so it's a fresh reason to buy every two weeks.
 
 **Use the same price on the dashboard as in the table.** The shop in the Hub shows the price written in the code (`robux = …` in `Settings.luau` and `Catalog.luau`), not the price on Roblox. Roblox's buy pop-up always charges the dashboard price, so if the two differ, players see one price in the shop and another in the pop-up. To change a price later, change it in both places. Only the stadiums read their price straight from Roblox. Private servers have their own catch (see Part 5).

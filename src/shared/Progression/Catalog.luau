@@ -97,14 +97,14 @@ local ITEMS: { Item } = {
 	{ id = "kit_orange", kind = "kit", name = "Total Orange", level = 12, color = "#FF963C" },
 	{ id = "kit_gold", kind = "kit", name = "Golden Kit", level = 25, color = "#FFCD46" },
 	{ id = "kit_neon", kind = "kit", name = "Neon Third Kit", season = true, theme = "night", color = "#40F0BE" },
-	{ id = "kit_galaxy", kind = "kit", name = "Galaxy Kit", productId = 0, robux = 99, color = "#B48CFF" },
+	{ id = "kit_galaxy", kind = "kit", name = "Galaxy Kit", productId = 3746447086, robux = 99, color = "#B48CFF" },
 
 	-- Celebrations (when you win a round)
 	{ id = "cel_confetti", kind = "celebration", name = "Confetti", free = true, emoji = "🎉", text = "WINNER!" },
 	{ id = "cel_flares", kind = "celebration", name = "Flares", level = 15, emoji = "🔥", text = "ON FIRE!" },
 	{ id = "cel_fireworks", kind = "celebration", name = "Fireworks", coins = 1200, emoji = "🎆", text = "WHAT A ROUND!" },
 	{ id = "cel_goat", kind = "celebration", name = "Greatest of All Time", level = 40, emoji = "🐐", text = "THE GOAT!" },
-	{ id = "cel_ticker", kind = "celebration", name = "Ticker Tape", productId = 0, robux = 79, emoji = "🎊", text = "CHAMPIONS!" },
+	{ id = "cel_ticker", kind = "celebration", name = "Ticker Tape", productId = 3746447299, robux = 79, emoji = "🎊", text = "CHAMPIONS!" },
 	{ id = "cel_trophy_lift", kind = "celebration", name = "Trophy Lift", season = true, theme = "night", emoji = "🏆", text = "LIFT IT HIGH!" },
 
 	-- Answer effects (when you lock in)
@@ -113,13 +113,13 @@ local ITEMS: { Item } = {
 	{ id = "fx_spark", kind = "effect", name = "Sparks", coins = 600, emoji = "✨", color = "#FFCD46" },
 	{ id = "fx_ice", kind = "effect", name = "Ice Cold", coins = 900, emoji = "❄️", color = "#78C8FF" },
 	{ id = "fx_stars", kind = "effect", name = "Starboy", season = true, theme = "night", emoji = "⭐", color = "#FFE27A" },
-	{ id = "fx_lightning", kind = "effect", name = "Lightning", productId = 0, robux = 79, emoji = "⚡", color = "#B48CFF" },
+	{ id = "fx_lightning", kind = "effect", name = "Lightning", productId = 3746447500, robux = 79, emoji = "⚡", color = "#B48CFF" },
 
 	-- Trophy cabinet skins
 	{ id = "cab_carbon", kind = "cabinet", name = "Carbon", free = true, top = "#181D2A", bottom = "#080A10", led = "#C8FF2E" },
 	{ id = "cab_oak", kind = "cabinet", name = "Oak Boardroom", coins = 1500, top = "#5A3A22", bottom = "#24160C", led = "#FFCD46" },
 	{ id = "cab_marble", kind = "cabinet", name = "Marble Hall", level = 30, top = "#5C6270", bottom = "#1E2128", led = "#F6F8FC" },
-	{ id = "cab_neon", kind = "cabinet", name = "Neon Arcade", productId = 0, robux = 99, top = "#2A1048", bottom = "#0A0418", led = "#FF5CD6" },
+	{ id = "cab_neon", kind = "cabinet", name = "Neon Arcade", productId = 3746447629, robux = 99, top = "#2A1048", bottom = "#0A0418", led = "#FF5CD6" },
 	{ id = "cab_gold", kind = "cabinet", name = "Gold Vault", season = true, theme = "night", top = "#5C4610", bottom = "#1C1404", led = "#FFCD46" },
 
 	-- Backgrounds (colour grade of the stadium behind the screens)
@@ -135,7 +135,7 @@ local ITEMS: { Item } = {
 	{ id = "wx_snow", kind = "weather", name = "Snowfall", playtime = true, emoji = "❄", color = "#FFFFFF", count = 36 },
 	{ id = "wx_leaves", kind = "weather", name = "Autumn Leaves", level = 18, emoji = "🍂", count = 18 },
 	{ id = "wx_confetti", kind = "weather", name = "Confetti Shower", coins = 2000, emoji = "🎊", count = 16 },
-	{ id = "wx_stars", kind = "weather", name = "Shooting Stars", productId = 0, robux = 79, emoji = "✦", color = "#FFE27A", count = 24 },
+	{ id = "wx_stars", kind = "weather", name = "Shooting Stars", productId = 3746447807, robux = 79, emoji = "✦", color = "#FFE27A", count = 24 },
 
 	-- Fonts (every screen)
 	{ id = "font_builder", kind = "font", name = "Builder (standard)", free = true, fontName = "BuilderSans" },
