@@ -5,10 +5,12 @@ Roblox football trivia game. Name players who fit each clue across 7-question ro
 ## How a game works
 
 - A **round** is 7 clues, like *"Name a player who has played for Arsenal"*, *"Name a defender from Brazil"* or *"Name a retired international with fewer than 10 goals for their country"*.
-- Each clue lasts 30 seconds. Type as many players as fit; every right answer is +1.
-- **Online:** once someone names a player, nobody else can use that player for that clue, so be quick. Whoever is top of the table after the 7th clue gets **1 win** (ties all get one). Online rounds start when 2 people are in.
+- **One answer per clue.** Type a player and lock it in. You have 30 seconds, and the clue ends early as soon as everyone has answered.
+- A name we don't recognise, or a surname that fits two players ("Ronaldo" on a Real Madrid clue), doesn't use up your answer: you're asked to try again.
+- Then everyone's answers are revealed. A right answer scores **100**, plus up to **50** for answering fast, plus **50** online if nobody else named the same player.
+- **Online:** whoever is top of the table after clue 7 gets **1 win** (ties all get one). Online rounds start when 2 people are in.
 - **Solo:** same clues, just you. Your best round score is kept for the session.
-- Answers forgive capital letters, accents (`mbappe` is fine), spaces, a typo or two, and surnames only (`Haaland`). Naming the same player twice doesn't count.
+- Answers forgive capital letters, accents (`mbappe` is fine), spaces, a typo or two, and surnames only (`Haaland`).
 
 All the timings and rules live in [`src/shared/Config.luau`](src/shared/Config.luau).
 
@@ -75,14 +77,16 @@ src/shared/                 ReplicatedStorage.Shared (server and screens)
 src/server/                 ServerScriptService.Server (players can't see this)
     Main.server.luau        start-up, matches, checks every player message
     Net.luau                RemoteEvents + anti-spam limiter
-    World.luau              the floodlit pitch in the background
+    World.luau              the floodlit stadium in the background
     Data/Players.luau       the player list (add players here)
     Game/AnswerMatcher.luau matching typed answers to players
     Game/QuestionBank.luau  making the clues
     Game/Match.luau         rounds, scoring, solo and online
 src/client/                 StarterPlayerScripts.Client
-    Main.client.luau        the player's screen logic
-    UI.luau                 builds the screens
+    Main.client.luau        wires the screens to the server, camera
+    Kit.luau                colours, fonts, buttons, animations, sounds
+    Lobby.luau              the title screen
+    Hud.luau                clue card, answers, player strip, podium
 tests/run.luau              tests for the matcher, data and clues
 ```
 

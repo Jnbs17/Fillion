@@ -57,9 +57,6 @@ local hooks: Match.Hooks = {
 	sendResult = function(player, result)
 		Net.AnswerResult:FireClient(player, result)
 	end,
-	sendFeed = function(player, item)
-		Net.Feed:FireClient(player, item)
-	end,
 	onRoundWin = function(player)
 		local wins = stat(player, "Wins")
 		if wins then

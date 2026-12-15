@@ -100,31 +100,29 @@ for id, p in players do
 	end
 end
 
-local v, id = AnswerMatcher.judge(index, "henry", arsenal, {}, nil)
-check("judge correct", v == "correct" and id == idByName["Thierry Henry"])
+local function name(id: number?): string?
+	return if id then players[id].name else nil
+end
 
-v = AnswerMatcher.judge(index, "Henry", arsenal, { [idByName["Thierry Henry"]] = true }, nil)
-check("judge repeat", v == "repeat", v)
+local v, id = AnswerMatcher.identify(index, "henry", arsenal)
+check("identify right", v == "match" and arsenal[id :: number] == true and name(id) == "Thierry Henry")
 
-v = AnswerMatcher.judge(index, "henry", arsenal, {}, { [idByName["Thierry Henry"]] = "Sam" })
-check("judge taken", v == "taken", v)
+v, id = AnswerMatcher.identify(index, "Gerrard", arsenal)
+check("identify wrong", v == "match" and not arsenal[id :: number] and name(id) == "Steven Gerrard", v)
 
-v, id = AnswerMatcher.judge(index, "Gerrard", arsenal, {}, nil)
-check("judge wrong", v == "wrong" and id == idByName["Steven Gerrard"], v)
+v = AnswerMatcher.identify(index, "Notaplayer Atall", arsenal)
+check("identify unknown", v == "unknown", v)
 
-v = AnswerMatcher.judge(index, "Notaplayer Atall", arsenal, {}, nil)
-check("judge unknown", v == "unknown", v)
-
--- "Ronaldo" fits both Ronaldos on a Real Madrid question.
-v = AnswerMatcher.judge(index, "ronaldo", realMadrid, {}, nil)
-check("judge ambiguous", v == "ambiguous", v)
--- ...but once one is used, it means the other one.
-v, id = AnswerMatcher.judge(index, "ronaldo", realMadrid, { [idByName["Cristiano Ronaldo"]] = true }, nil)
-check("judge ambiguous resolves", v == "correct" and id == idByName["Ronaldo Nazário"], v)
+-- "Ronaldo" fits both Ronaldos on a Real Madrid question: ask for more.
+v = AnswerMatcher.identify(index, "ronaldo", realMadrid)
+check("identify ambiguous", v == "ambiguous", v)
 -- On an Al Nassr question only one Ronaldo fits.
 local alNassr = { [idByName["Cristiano Ronaldo"]] = true }
-v, id = AnswerMatcher.judge(index, "Ronaldo", alNassr, {}, nil)
-check("judge picks the fitting one", v == "correct" and id == idByName["Cristiano Ronaldo"], v)
+v, id = AnswerMatcher.identify(index, "Ronaldo", alNassr)
+check("identify picks the fitting one", v == "match" and name(id) == "Cristiano Ronaldo", v)
+-- Several players, none fit: still ambiguous rather than guessing.
+v = AnswerMatcher.identify(index, "silva", arsenal)
+check("identify ambiguous none fit", v == "ambiguous", v)
 
 -- data sanity ---------------------------------------------------------------
 local positions = { GK = true, DEF = true, MID = true, FWD = true }

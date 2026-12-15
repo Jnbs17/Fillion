@@ -298,6 +298,26 @@ local BUILDERS: { { weight: number, build: Builder } } = {
 	},
 }
 
+-- Short label shown above each clue.
+local CATEGORY: { [string]: string } = {
+	club = "CLUBS",
+	nation = "NATIONS",
+	nationPos = "POSITIONS",
+	clubNation = "CLUBS",
+	twoClubs = "CAREER PATHS",
+	intlUnder = "STATS",
+	intlOver = "STATS",
+	nationGoalsUnder = "STATS",
+	capsOver = "STATS",
+	ballonDor = "HONOURS",
+	worldCup = "HONOURS",
+	clubPos = "POSITIONS",
+}
+
+function QuestionBank.categoryOf(kind: string): string
+	return CATEGORY[kind] or "FOOTBALL"
+end
+
 local TOTAL_WEIGHT = 0
 for _, b in BUILDERS do
 	TOTAL_WEIGHT += b.weight

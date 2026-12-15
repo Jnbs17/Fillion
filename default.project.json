@@ -23,6 +23,12 @@
       "$properties": {
         "CharacterAutoLoads": false
       }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "GlobalShadows": true
+      }
     }
   }
 }

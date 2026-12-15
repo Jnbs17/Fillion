@@ -222,67 +222,37 @@ function AnswerMatcher.candidates(index: Index, typed: string): { number }
 	return found
 end
 
-export type Verdict = "correct" | "repeat" | "taken" | "wrong" | "unknown" | "ambiguous"
+export type Identified = "match" | "unknown" | "ambiguous"
 
 --[[
-	Decide one answer.
-	  valid      set of player ids that fit the question
-	  usedByMe   ids this player already named this question
-	  takenBy    ids someone else already named (shared mode), id -> who
-	Returns the verdict and, when it is about one player, that player's id.
+	Work out which player someone meant, for a question where `valid` is the
+	set of player ids that fit.
+
+	  "match", id    one player: id fits the question (right) or doesn't (wrong)
+	  "unknown"      nobody in the list by that name
+	  "ambiguous"    could be several players: ask for a first name
+
+	"Ronaldo" on an Al Nassr question means Cristiano (the only one who fits);
+	on a Real Madrid question both fit, so it's ambiguous.
 ]]
-function AnswerMatcher.judge(
-	index: Index,
-	typed: string,
-	valid: { [number]: boolean },
-	usedByMe: { [number]: boolean },
-	takenBy: { [number]: string }?
-): (Verdict, number?)
+function AnswerMatcher.identify(index: Index, typed: string, valid: { [number]: boolean }): (Identified, number?)
 	local ids = AnswerMatcher.candidates(index, typed)
 	if #ids == 0 then
 		return "unknown", nil
 	end
-
-	-- Prefer the players who actually fit the question ("Ronaldo" on a
-	-- Real Madrid question could be either Ronaldo; both fit).
+	if #ids == 1 then
+		return "match", ids[1]
+	end
 	local fitting: { number } = {}
 	for _, id in ids do
 		if valid[id] then
 			table.insert(fitting, id)
 		end
 	end
-
-	if #fitting == 0 then
-		if #ids == 1 then
-			return "wrong", ids[1]
-		end
-		return "wrong", nil
+	if #fitting == 1 then
+		return "match", fitting[1]
 	end
-
-	-- Drop the ones this player already used, so "Silva" can mean the other Silva.
-	local fresh: { number } = {}
-	for _, id in fitting do
-		if not usedByMe[id] then
-			table.insert(fresh, id)
-		end
-	end
-	if #fresh == 0 then
-		return "repeat", fitting[1]
-	end
-
-	local open: { number } = {}
-	for _, id in fresh do
-		if not (takenBy and takenBy[id]) then
-			table.insert(open, id)
-		end
-	end
-	if #open == 0 then
-		return "taken", fresh[1]
-	end
-	if #open > 1 then
-		return "ambiguous", nil
-	end
-	return "correct", open[1]
+	return "ambiguous", nil
 end
 
 return AnswerMatcher

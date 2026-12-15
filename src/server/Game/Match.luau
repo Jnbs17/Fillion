@@ -2,13 +2,19 @@
 --[[
 	Match: one game in progress, solo or online.
 
-	A round is Config.QUESTIONS_PER_ROUND questions. For each question players
-	type as many right answers as they can before the timer ends; every right
-	answer is worth Config.POINTS_PER_ANSWER. After the last question, whoever
-	is top of the table wins the round and gets 1 win (ties all get one).
+	A round is Config.QUESTIONS_PER_ROUND questions. Each player gets ONE
+	answer per question. The question ends when the timer runs out, or as soon
+	as every player has answered. Then everyone's answers are revealed:
 
-	Online: one shared match per server; rounds start once enough players
-	have joined. Solo: a private match for one player; you chase your best score.
+	  right answer   Config.POINTS_CORRECT
+	  + speed bonus  up to Config.SPEED_BONUS_MAX, less the longer you took
+	  + unique bonus Config.UNIQUE_BONUS (online) if nobody else said the same player
+
+	After the last question, whoever is top of the table wins the round and
+	gets 1 win (ties all get one).
+
+	Typing a name we don't know, or a surname that fits several players,
+	doesn't use up your answer: you're asked to try again.
 
 	All decisions happen here on the server. Screens only get told what to show.
 ]]
@@ -28,7 +34,6 @@ type AnswerResult = Types.AnswerResult
 export type Hooks = {
 	sendState: (Player, State) -> (),
 	sendResult: (Player, AnswerResult) -> (),
-	sendFeed: (Player, Types.FeedItem) -> (),
 	onRoundWin: (Player) -> (), -- online: add a win to the player's stats
 	onSoloScore: (Player, number) -> number, -- solo: record a score, returns best
 }
@@ -37,9 +42,10 @@ type Member = {
 	player: Player,
 	score: number,
 	wins: number,
-	used: { [number]: boolean }, -- players I named this question
-	mine: { string }, -- their names, for my screen
+	answerId: number?, -- the player they locked in this question
+	answeredAfter: number, -- seconds into the question when they answered
 	best: number,
+	newBest: boolean,
 	joinedAt: number,
 }
 
@@ -58,10 +64,10 @@ type MatchData = {
 	round: number,
 	questionNumber: number,
 	question: QuestionBank.Question?,
-	takenBy: { [number]: string },
-	givenThisQuestion: { [number]: boolean },
+	questionStarted: number, -- os.clock() when the question opened
 	endsAt: number?,
 	duration: number?,
+	results: { Types.RevealRow }?,
 	examples: { string }?,
 	winners: { string }?,
 	winnerIds: { [number]: boolean },
@@ -79,14 +85,14 @@ function Match.new(kind: Types.Mode, bank: QuestionBank.Bank, index: AnswerMatch
 		rng = Random.new(),
 		members = {},
 		alive = true,
-		phase = "waiting" :: Types.Phase,
+		phase = "waiting",
 		round = 0,
 		questionNumber = 0,
 		question = nil,
-		takenBy = {},
-		givenThisQuestion = {},
+		questionStarted = 0,
 		endsAt = nil,
 		duration = nil,
+		results = nil,
 		examples = nil,
 		winners = nil,
 		winnerIds = {},
@@ -116,9 +122,10 @@ function Match.add(self: Match, player: Player)
 		player = player,
 		score = 0,
 		wins = 0,
-		used = {},
-		mine = {},
+		answerId = nil,
+		answeredAfter = 0,
 		best = 0,
+		newBest = false,
 		joinedAt = self.joinCounter,
 	}
 	self:broadcast()
@@ -140,10 +147,9 @@ function Match.stop(self: Match)
 	self.alive = false
 end
 
--- The table, best first. Ties are broken by who joined first, so it doesn't jump around.
-function Match._rows(self: Match): { TableRow }
+local function sortedMembers(members: { [Player]: Member }): { Member }
 	local list: { Member } = {}
-	for _, m in self.members do
+	for _, m in members do
 		table.insert(list, m)
 	end
 	table.sort(list, function(a: Member, b: Member): boolean
@@ -152,13 +158,19 @@ function Match._rows(self: Match): { TableRow }
 		end
 		return a.joinedAt < b.joinedAt
 	end)
+	return list
+end
+
+-- The table, best first. Ties keep join order so rows don't jump around.
+function Match._rows(self: Match): { TableRow }
 	local rows: { TableRow } = {}
-	for _, m in list do
+	for _, m in sortedMembers(self.members) do
 		table.insert(rows, {
 			userId = m.player.UserId,
 			name = m.player.DisplayName,
 			score = m.score,
 			wins = m.wins,
+			answered = m.answerId ~= nil,
 			isWinner = if self.phase == "roundEnd" and self.winnerIds[m.player.UserId] then true else nil,
 		})
 	end
@@ -174,16 +186,19 @@ function Match._stateFor(self: Match, member: Member, rows: { TableRow }): State
 		round = self.round,
 		question = self.questionNumber,
 		questionsPerRound = Config.QUESTIONS_PER_ROUND,
+		category = if showQuestion and q then QuestionBank.categoryOf(q.kind) else nil,
 		prompt = if showQuestion and q then q.prompt else nil,
 		answersPossible = if showQuestion and q then q.count else nil,
 		endsAt = self.endsAt,
 		duration = self.duration,
 		needed = if self.phase == "waiting" then math.max(0, Config.MIN_PLAYERS_ONLINE - self:memberCount()) else nil,
 		rows = rows,
-		mine = if showQuestion then member.mine else nil,
+		myAnswer = if self.phase == "question" and member.answerId then self.bank.players[member.answerId].name else nil,
+		results = if self.phase == "reveal" then self.results else nil,
 		examples = if self.phase == "reveal" then self.examples else nil,
 		winners = if self.phase == "roundEnd" then self.winners else nil,
 		best = if self.kind == "solo" then member.best else nil,
+		newBest = if self.kind == "solo" and self.phase == "roundEnd" then member.newBest else nil,
 	}
 end
 
@@ -201,23 +216,28 @@ function Match._setPhase(self: Match, phase: Types.Phase, seconds: number?)
 	self:broadcast()
 end
 
--- Waits, but gives up early if the match was stopped. Returns false if stopped.
-function Match._wait(self: Match, seconds: number): boolean
+-- Waits, but stops early if the match ends or `done()` says so. Returns false if the match ended.
+function Match._wait(self: Match, seconds: number, done: (() -> boolean)?): boolean
 	local finish = os.clock() + seconds
 	while self.alive and os.clock() < finish do
-		task.wait(0.2)
+		if done and done() then
+			break
+		end
+		task.wait(0.1)
 	end
 	return self.alive
 end
 
-local MESSAGES = {
-	repeat_ = "You already named %s",
-	taken = "%s was already taken",
-	wrong = "%s doesn't fit this one",
-	wrongNoName = "That player doesn't fit this one",
-	unknown = "Not in our player list (check the spelling?)",
-	ambiguous = "More than one player fits that name: add a first name",
-}
+function Match._everyoneAnswered(self: Match): boolean
+	local any = false
+	for _, m in self.members do
+		if m.answerId == nil then
+			return false
+		end
+		any = true
+	end
+	return any
+end
 
 --[[
 	A player typed an answer. Everything about it is decided here.
@@ -232,47 +252,65 @@ function Match.submit(self: Match, player: Player, typed: string)
 		self.hooks.sendResult(player, { verdict = "closed", text = "Wait for the next question" })
 		return
 	end
-
-	local taken = if self.kind == "online" and Config.SHARED_ANSWERS_ONLINE then self.takenBy else nil
-	local verdict, id = AnswerMatcher.judge(self.index, typed, q.valid, member.used, taken)
-	local name = if id then self.bank.players[id].name else nil
-
-	if verdict == "correct" and id and name then
-		member.used[id] = true
-		table.insert(member.mine, name)
-		self.givenThisQuestion[id] = true
-		if taken then
-			self.takenBy[id] = player.DisplayName
-		end
-		member.score += Config.POINTS_PER_ANSWER
-		self.hooks.sendResult(player, {
-			verdict = "correct",
-			name = name,
-			text = name .. "!",
-			points = Config.POINTS_PER_ANSWER,
-		})
-		local feed = { who = player.DisplayName, userId = player.UserId, name = name }
-		for other in self.members do
-			self.hooks.sendFeed(other, feed)
-		end
-		self:broadcast()
+	if member.answerId then
+		self.hooks.sendResult(player, { verdict = "already", text = "You've already locked in your answer" })
 		return
 	end
 
-	local text
-	if verdict == "repeat" then
-		text = string.format(MESSAGES.repeat_, name or "that player")
-	elseif verdict == "taken" then
-		local by = if id then self.takenBy[id] else nil
-		text = string.format(MESSAGES.taken, name or "That player") .. (if by then " by " .. by else "")
-	elseif verdict == "wrong" then
-		text = if name then string.format(MESSAGES.wrong, name) else MESSAGES.wrongNoName
-	elseif verdict == "ambiguous" then
-		text = MESSAGES.ambiguous
-	else
-		text = MESSAGES.unknown
+	local found, id = AnswerMatcher.identify(self.index, typed, q.valid)
+	if found == "unknown" or not id then
+		local text = if found == "ambiguous"
+			then "More than one player has that name: add a first name"
+			else "Not in our player list. Check the spelling?"
+		self.hooks.sendResult(player, { verdict = found :: any, text = text })
+		return
 	end
-	self.hooks.sendResult(player, { verdict = verdict, name = name, text = text })
+
+	member.answerId = id
+	member.answeredAfter = os.clock() - self.questionStarted
+	local name = self.bank.players[id].name
+	self.hooks.sendResult(player, { verdict = "locked", name = name, text = name })
+	self:broadcast() -- everyone sees that this player has answered (not what)
+end
+
+-- Score the question that just closed and build the reveal list.
+function Match._scoreQuestion(self: Match, q: QuestionBank.Question)
+	-- How many people gave each right answer (for the unique bonus)
+	local said: { [number]: number } = {}
+	local correctCount = 0
+	for _, m in self.members do
+		if m.answerId and q.valid[m.answerId] then
+			said[m.answerId] = (said[m.answerId] or 0) + 1
+			correctCount += 1
+		end
+	end
+
+	local results: { Types.RevealRow } = {}
+	local given: { [number]: boolean } = {}
+	for _, m in sortedMembers(self.members) do
+		local id = m.answerId
+		local correct = id ~= nil and q.valid[id] == true
+		local points, speed, unique = 0, 0, false
+		if id and correct then
+			given[id] = true
+			local timeLeft = math.clamp(1 - m.answeredAfter / Config.QUESTION_SECONDS, 0, 1)
+			speed = math.floor(Config.SPEED_BONUS_MAX * timeLeft + 0.5)
+			unique = self.kind == "online" and correctCount > 1 and said[id] == 1
+			points = Config.POINTS_CORRECT + speed + (if unique then Config.UNIQUE_BONUS else 0)
+			m.score += points
+		end
+		table.insert(results, {
+			userId = m.player.UserId,
+			name = m.player.DisplayName,
+			answer = if id then self.bank.players[id].name else nil,
+			correct = correct,
+			points = points,
+			speed = speed,
+			unique = unique,
+		})
+	end
+	self.results = results
+	self.examples = QuestionBank.examples(self.bank, q, given, Config.EXAMPLES_SHOWN, self.rng)
 end
 
 function Match._playRound(self: Match): boolean
@@ -281,6 +319,8 @@ function Match._playRound(self: Match): boolean
 	self.winnerIds = {}
 	for _, m in self.members do
 		m.score = 0
+		m.newBest = false
+		m.answerId = nil
 	end
 
 	self.questionNumber = 0
@@ -294,18 +334,22 @@ function Match._playRound(self: Match): boolean
 	for i, q in questions do
 		self.questionNumber = i
 		self.question = q
-		self.takenBy = {}
-		self.givenThisQuestion = {}
+		self.results = nil
 		for _, m in self.members do
-			m.used = {}
-			m.mine = {}
+			m.answerId = nil
 		end
+		self.questionStarted = os.clock()
 		self:_setPhase("question", Config.QUESTION_SECONDS)
-		if not self:_wait(Config.QUESTION_SECONDS) then
+		if not self:_wait(Config.QUESTION_SECONDS, function()
+			return self:_everyoneAnswered()
+		end) then
+			return false
+		end
+		if self:_everyoneAnswered() and not self:_wait(Config.ALL_ANSWERED_PAUSE) then
 			return false
 		end
 
-		self.examples = QuestionBank.examples(self.bank, q, self.givenThisQuestion, Config.EXAMPLES_SHOWN, self.rng)
+		self:_scoreQuestion(q)
 		self:_setPhase("reveal", Config.REVEAL_SECONDS)
 		if not self:_wait(Config.REVEAL_SECONDS) then
 			return false
@@ -317,6 +361,9 @@ function Match._playRound(self: Match): boolean
 		end
 	end
 	self.question = nil
+	for _, m in self.members do
+		m.answerId = nil
+	end
 
 	-- Top of the table wins the round. Nobody wins with 0.
 	local top = 0
@@ -334,6 +381,7 @@ function Match._playRound(self: Match): boolean
 			end
 		end
 		if self.kind == "solo" then
+			m.newBest = m.score > m.best
 			m.best = self.hooks.onSoloScore(player, m.score)
 		end
 	end

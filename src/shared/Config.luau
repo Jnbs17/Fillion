@@ -7,20 +7,20 @@
 local Config = {
 	QUESTIONS_PER_ROUND = 7,
 
-	QUESTION_SECONDS = 30, -- time to answer each question
-	REVEAL_SECONDS = 6, -- pause after a question that shows answers nobody gave
+	QUESTION_SECONDS = 30, -- time to answer; ends early once everyone has answered
+	ALL_ANSWERED_PAUSE = 1, -- short beat after the last answer before the reveal
+	REVEAL_SECONDS = 7, -- shows everyone's answers
 	ROUND_END_SECONDS = 10, -- how long the final table stays up
-	COUNTDOWN_SECONDS = 5, -- "Round starts in..." before a round
+	COUNTDOWN_SECONDS = 4, -- "Round starts in..." before a round
 
 	MIN_PLAYERS_ONLINE = 2, -- an online round needs this many players
 
-	POINTS_PER_ANSWER = 1, -- score for each right answer during a round
+	-- Scoring. Each player gets ONE answer per question.
+	POINTS_CORRECT = 100, -- a right answer
+	SPEED_BONUS_MAX = 50, -- extra for answering fast (falls to 0 by the end of the timer)
+	UNIQUE_BONUS = 50, -- online: extra if nobody else gave the same right answer
 
-	-- Online: once anyone names a player, nobody else can use them in that
-	-- question. Set to false to let everyone name the same players.
-	SHARED_ANSWERS_ONLINE = true,
-
-	EXAMPLES_SHOWN = 5, -- right answers shown when time runs out
+	EXAMPLES_SHOWN = 6, -- right answers shown at the reveal that nobody gave
 
 	MAX_ANSWER_LENGTH = 40, -- longest answer the server will read
 
