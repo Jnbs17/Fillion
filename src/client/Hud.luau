@@ -20,6 +20,7 @@ local Kit = require(script.Parent.Kit)
 local Responsive = require(script.Parent.Responsive)
 local Cabinet = require(script.Parent.Cabinet)
 local Standings = require(script.Parent.Standings)
+local Suggest = require(script.Parent.Suggest)
 local T, F, make = Kit.Theme, Kit.Fonts, Kit.make
 
 local Hud = {}
@@ -240,7 +241,8 @@ function Hud.build(parent: Instance): Hud
 		LayoutOrder = 2,
 		Parent = inputZone,
 	})
-	local HINT = "One answer per clue. Typos and missing accents are fine."
+	local HINT = "One answer per clue. Typos are fine: we'll suggest the right spelling."
+	local suggest = Suggest.build(inputZone, input, 3) -- autocorrect "Did you mean…?" card
 
 	-- zone 2: locked in
 	local lockedZone = make("Frame", {
@@ -784,6 +786,11 @@ function Hud.build(parent: Instance): Hud
 	end
 
 	local function onResult(result: Types.AnswerResult)
+		if result.verdict == "suggest" then
+			suggest.show(result.text, result.options or {})
+			return
+		end
+		suggest.hide()
 		if result.verdict == "locked" then
 			Kit.sound("lock")
 			return

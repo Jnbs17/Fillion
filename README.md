@@ -23,7 +23,9 @@ Roblox football trivia game. Name players who fit each clue across 7-question ro
 - After every clue a **leaderboard** shows the points so far this round.
 - **Online:** whoever is top of the table after clue 7 gets **1 win** (ties all get one). Online rounds start when 2 people are in.
 - **Solo:** same clues, just you. Your best round score is kept for the session.
-- Answers forgive capital letters, accents (`mbappe` is fine), spaces, a typo or two, and surnames only (`Haaland`).
+- Answers forgive capital letters, accents (`mbappe` is fine), spaces and surnames only (`Haaland`).
+- **Autocorrect:** misspell a name (`viegil van dilk`) and you get *"Did you mean Virgil van Dijk?"*. Your answer only counts once you press **Confirm**. A surname several players share (`Silva`) shows a choice. Suggestions come from the whole player list, so they never give away whether an answer is right. Settings: `MAX_SUGGESTIONS` and `CONFIRM_EXACT` in `Config.luau`.
+- **Music:** upbeat tracks from Roblox's free licensed music library play in a shuffled loop and go quieter while a clue is on screen. The small ♪ button in the bottom-left corner turns it off or on, and the game remembers each player's choice. To change the tracks, swap the IDs in `MUSIC.TRACKS` in `Config.luau` (find new ones in Studio's *Toolbox → Audio*, filtered to music).
 
 All the timings and rules live in [`src/shared/Config.luau`](src/shared/Config.luau).
 
@@ -132,6 +134,8 @@ How it works: `src/client/Responsive.luau` measures the screen and scales every 
 
 When you are happy: *File → Publish to Roblox*, give it a name, and set it to public in the Creator Dashboard when you want others to play.
 
+To let the game remember each player's music choice while you test in Studio, turn on *Game Settings → Security → Enable Studio Access to API Services* (this needs the game published once). Without it everything still works; the choice just isn't saved between visits.
+
 ---
 
 ## What's where
@@ -144,6 +148,7 @@ src/shared/                 ReplicatedStorage.Shared (server and screens)
 src/server/                 ServerScriptService.Server (players can't see this)
     Main.server.luau        start-up, matches, checks every player message
     Net.luau                RemoteEvents + anti-spam limiter
+    PlayerPrefs.luau        saves each player's music on/off choice
     World.luau              the floodlit stadium in the background
     Data/Players.luau       the player list (add players here)
     Game/AnswerMatcher.luau matching typed answers to players
@@ -168,6 +173,8 @@ src/client/                 StarterPlayerScripts.Client
     Responsive.luau         fits every screen to phones, tablets and computers
     Lobby.luau              the title screen
     Hud.luau                clue card, player strip, countdown, podium
+    Suggest.luau            the autocorrect "Did you mean…?" card
+    Music.luau              background music and the ♪ on/off button
     Cabinet.luau            the trophy cabinet reveal after each clue
     Trophy.luau             draws the seven trophies (grander each tier)
     Standings.luau          the leaderboard after each clue

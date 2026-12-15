@@ -21,8 +21,10 @@ local QuestionBank = require(script.Parent.Game.QuestionBank)
 local Match = require(script.Parent.Game.Match)
 local Progression = require(script.Parent.Progression.Service)
 local Calendar = require(ReplicatedStorage.Shared.Progression.Calendar)
+local PlayerPrefs = require(script.Parent.PlayerPrefs)
 
 World.build()
+PlayerPrefs.start(Net.SetMusic, Net.allow) -- remembers music on/off
 
 -- Player list -> lookups (once, at start-up) ---------------------------------
 local entries = {}
@@ -203,6 +205,18 @@ Net.Submit.OnServerEvent:Connect(function(player: Player, text: unknown)
 	end
 	Progression.active(player)
 	m:submit(player, text)
+end)
+
+-- Confirm an autocorrect suggestion: `choice` must be a small whole number.
+Net.Confirm.OnServerEvent:Connect(function(player: Player, choice: unknown)
+	if typeof(choice) ~= "number" or choice ~= math.floor(choice) or choice < 1 or choice > Config.MAX_SUGGESTIONS then
+		return
+	end
+	local m = matchOf[player]
+	if not m or not Net.allow(player, "confirm", 4, 2) then
+		return
+	end
+	m:confirm(player, choice)
 end)
 
 Players.PlayerAdded:Connect(function(player)
