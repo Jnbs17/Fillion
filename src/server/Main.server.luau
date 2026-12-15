@@ -21,8 +21,11 @@ local QuestionBank = require(script.Parent.Game.QuestionBank)
 local Match = require(script.Parent.Game.Match)
 local Progression = require(script.Parent.Progression.Service)
 local Calendar = require(ReplicatedStorage.Shared.Progression.Calendar)
+local StadiumService = require(script.Parent.StadiumService)
+local PlayerPrefs = require(script.Parent.PlayerPrefs)
 
 World.build()
+PlayerPrefs.start(Net.SetMusic, Net.allow) -- remembers music on/off
 
 -- Player list -> lookups (once, at start-up) ---------------------------------
 local entries = {}
@@ -101,6 +104,9 @@ local hooks: Match.Hooks = {
 			Net.State:FireClient(player, lobbyState())
 		end
 	end,
+	onTrophy = function(player, tier)
+		StadiumService.addTrophy(player, tier)
+	end,
 }
 
 Progression.start({
@@ -109,9 +115,9 @@ Progression.start({
 	end,
 })
 
--- Personal stadiums plug in here once both features are merged:
--- local StadiumBridge = require(script.Parent.Progression.StadiumBridge)
--- StadiumBridge.register({ visit = StadiumService.visit, hasStadium = StadiumService.hasStadium })
+-- Personal stadiums plug into progression (Visit buttons on the leaderboards)
+local StadiumBridge = require(script.Parent.Progression.StadiumBridge)
+StadiumBridge.register({ visit = StadiumService.visit, hasStadium = StadiumService.hasStadium })
 
 local function leave(player: Player)
 	local current = matchOf[player]
@@ -203,6 +209,18 @@ Net.Submit.OnServerEvent:Connect(function(player: Player, text: unknown)
 	end
 	Progression.active(player)
 	m:submit(player, text)
+end)
+
+-- Confirm an autocorrect suggestion: `choice` must be a small whole number.
+Net.Confirm.OnServerEvent:Connect(function(player: Player, choice: unknown)
+	if typeof(choice) ~= "number" or choice ~= math.floor(choice) or choice < 1 or choice > Config.MAX_SUGGESTIONS then
+		return
+	end
+	local m = matchOf[player]
+	if not m or not Net.allow(player, "confirm", 4, 2) then
+		return
+	end
+	m:confirm(player, choice)
 end)
 
 Players.PlayerAdded:Connect(function(player)

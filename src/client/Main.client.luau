@@ -19,6 +19,8 @@ local Responsive = require(script.Parent.Responsive)
 local Kit = require(script.Parent.Kit)
 local Lobby = require(script.Parent.Lobby)
 local Hud = require(script.Parent.Hud)
+local StadiumScreen = require(script.Parent.StadiumScreen)
+local Music = require(script.Parent.Music)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild(Config.REMOTES_FOLDER)
@@ -59,10 +61,20 @@ end)
 
 local state: Types.State = { phase = "lobby", round = 0, question = 0, questionsPerRound = Config.QUESTIONS_PER_ROUND, rows = {} }
 
+-- Your own stadium (opened from the lobby). Declared before the camera so it can take over.
+local showScreen: (Types.Phase) -> ()
+local stadium = StadiumScreen.build(gui, remotes, function()
+	showScreen(state.phase)
+end)
+
 -- Camera: slow drift around the floodlit stadium ------------------------------
 local camera = Workspace.CurrentCamera
 local angle = 0.6
 RunService.RenderStepped:Connect(function(dt)
+	if stadium.isOpen() then
+		stadium.updateCamera(camera, dt)
+		return
+	end
 	camera.CameraType = Enum.CameraType.Scriptable
 	angle += dt * 0.025
 	local pos = Vector3.new(math.sin(angle) * 52, 24 + math.sin(angle * 0.7) * 3, math.cos(angle) * 40)
@@ -88,10 +100,16 @@ Players.PlayerRemoving:Connect(function()
 end)
 
 -- Server -> screen ------------------------------------------------------------
-local function showScreen(phase: Types.Phase)
+function showScreen(phase: Types.Phase)
 	local inLobby = phase == "lobby"
-	Kit.show(lobby.root, inLobby)
+	if not inLobby and stadium.isOpen() then
+		stadium.close() -- a round is starting: leave the stadium
+		return -- close() calls showScreen again
+	end
+	local inStadium = stadium.isOpen()
+	Kit.show(lobby.root, inLobby and not inStadium)
 	Kit.show(hud.root, not inLobby)
+	stadium.lobbyButton.Visible = inLobby and not inStadium
 	if inLobby then
 		renderLobbyStats()
 	end
@@ -108,11 +126,14 @@ local BLUR: { [string]: number } = {
 	roundEnd = 20,
 }
 
+task.spawn(Music.start)
+
 StateEvent.OnClientEvent:Connect(function(newState: Types.State)
 	local previous = state
 	state = newState
 	showScreen(newState.phase)
 	Kit.setBlur(BLUR[newState.phase] or 10)
+	Music.setPhase(newState.phase)
 	if newState.phase ~= "lobby" then
 		hud.render(newState, player.UserId, previous)
 	end

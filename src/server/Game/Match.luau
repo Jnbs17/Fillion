@@ -58,6 +58,7 @@ export type Hooks = {
 	sendResult: (Player, AnswerResult) -> (),
 	onRoundWin: (Player) -> (), -- online: add a win to the player's stats
 	onSoloScore: (Player, number) -> number, -- solo: record a score, returns best
+	onTrophy: (Player, number) -> (), -- a right answer won a trophy of this tier (for their stadium)
 	-- Optional extras used by progression (all may be nil):
 	onRoundStart: ((kind: Types.Mode, players: { Player }) -> ())?,
 	onRoundEnd: ((kind: Types.Mode, results: { RoundResult }) -> ())?,
@@ -80,6 +81,7 @@ type Member = {
 	wins: number,
 	answerId: number?, -- the player they locked in this question
 	answeredAfter: number, -- seconds into the question when they answered
+	suggested: { key: string, ids: { number } }?, -- autocorrect options waiting for Confirm
 	best: number,
 	newBest: boolean,
 	joinedAt: number,
@@ -180,6 +182,7 @@ function Match.add(self: Match, player: Player)
 		wins = 0,
 		answerId = nil,
 		answeredAfter = 0,
+		suggested = nil,
 		best = 0,
 		newBest = false,
 		joinedAt = self.joinCounter,
@@ -328,19 +331,68 @@ function Match.submit(self: Match, player: Player, typed: string)
 		return
 	end
 
-	local found, id = AnswerMatcher.identify(self.index, typed, q.valid)
-	if found == "unknown" or not id then
-		local text = if found == "ambiguous"
-			then "More than one player has that name: add a first name"
-			else "Not in our player list. Check the spelling?"
-		self.hooks.sendResult(player, { verdict = found :: any, text = text })
+	-- Look the answer up in the whole list. A correctly spelt name locks in;
+	-- a typo, or a surname several players share, needs a Confirm first.
+	local kind, ids = AnswerMatcher.lookup(self.index, typed)
+	if kind == "none" then
+		self.hooks.sendResult(player, { verdict = "unknown", text = "Not in our player list. Check the spelling?" })
+		return
+	end
+	if kind == "exact" and #ids == 1 and not Config.CONFIRM_EXACT then
+		self:_lockIn(member, ids[1])
 		return
 	end
 
+	-- Best guesses first: the better-known player, then A-Z.
+	local players = self.bank.players
+	table.sort(ids, function(a: number, b: number): boolean
+		local fa, fb = players[a].fame or 3, players[b].fame or 3
+		if fa ~= fb then
+			return fa < fb
+		end
+		return players[a].name < players[b].name
+	end)
+	local options: { number } = {}
+	local names: { string } = {}
+	for i = 1, math.min(#ids, Config.MAX_SUGGESTIONS) do
+		options[i] = ids[i]
+		names[i] = players[ids[i]].name
+	end
+	member.suggested = { key = q.key, ids = options }
+	local text = if kind == "exact"
+		then (if #ids > #options then "Lots of players have that name. Pick one or add a first name:" else "Which one do you mean?")
+		elseif #options == 1 then "Did you mean…"
+		else "Did you mean one of these?"
+	self.hooks.sendResult(player, { verdict = "suggest", text = text, options = names })
+end
+
+--[[
+	The player pressed Confirm on a suggestion. `choice` is its number (1, 2, ...).
+]]
+function Match.confirm(self: Match, player: Player, choice: number)
+	local member = self.members[player]
+	local q = self.question
+	if not member or self.phase ~= "question" or not q or member.answerId then
+		return
+	end
+	local suggested = member.suggested
+	-- the suggestion must be for this clue, and the choice one we offered
+	if not suggested or suggested.key ~= q.key then
+		return
+	end
+	local id = suggested.ids[choice]
+	if not id then
+		return
+	end
+	self:_lockIn(member, id)
+end
+
+function Match._lockIn(self: Match, member: Member, id: number)
 	member.answerId = id
+	member.suggested = nil
 	member.answeredAfter = os.clock() - self.questionStarted
 	local name = self.bank.players[id].name
-	self.hooks.sendResult(player, { verdict = "locked", name = name, text = name })
+	self.hooks.sendResult(member.player, { verdict = "locked", name = name, text = name })
 	self:broadcast() -- everyone sees that this player has answered (not what)
 end
 
@@ -459,6 +511,7 @@ function Match._scoreQuestion(self: Match, q: QuestionBank.Question)
 			m.gained = points
 			m.correct += 1
 			table.insert(m.tiers, tier)
+			self.hooks.onTrophy(m.player, tier)
 		end
 		table.insert(results, {
 			userId = m.player.UserId,
