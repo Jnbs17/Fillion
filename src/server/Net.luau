@@ -5,6 +5,8 @@
 
 	Server -> player:  State, AnswerResult
 	Player -> server:  Submit (an answer), Request ("solo" / "online" / "leave")
+	Stadium:           StadiumView, StadiumNotice (server -> player),
+	                   StadiumRequest (player -> server)
 
 	The server never trusts what arrives: every message is type-checked and
 	rate-limited before anything else looks at it.
@@ -31,6 +33,10 @@ Net.State = remote("State")
 Net.AnswerResult = remote("AnswerResult")
 Net.Submit = remote("Submit")
 Net.Request = remote("Request")
+-- Your own stadium (see StadiumService)
+Net.StadiumView = remote("StadiumView")
+Net.StadiumNotice = remote("StadiumNotice")
+Net.StadiumRequest = remote("StadiumRequest")
 
 folder.Parent = ReplicatedStorage
 

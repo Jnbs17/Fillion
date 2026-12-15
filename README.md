@@ -27,6 +27,43 @@ Roblox football trivia game. Name players who fit each clue across 7-question ro
 
 All the timings and rules live in [`src/shared/Config.luau`](src/shared/Config.luau).
 
+## Your own stadium
+
+Every trophy you win (solo or online) is **saved** and goes on show in **your own stadium**. Press **MY STADIUM** in the lobby.
+
+- Your trophies stand on a stage on the pitch, rarest in the middle. **The rarer the trophy, the grander it is:** bigger, on a taller plinth, shinier metal, then glowing trim, a slow turntable (Premier League up), sparkles (Europa League up) and, for the World Cup tier, a beam of light from the sky. Trophies you haven't won yet show as a glass outline.
+- **Stadiums** (all original designs with made-up names):
+
+  | Stadium | Tier | Feels like | Suggested price |
+  | --- | --- | --- | --- |
+  | Rec Ground | free | one small stand, a rail, four lamp posts | free |
+  | Harbourside Ground | low | compact coastal ground, about 11,000: four separate single-tier stands, open corners, right on the pitch | 149 Robux |
+  | Foundry Park | mid | big old city ground, about 42,000: tiered sides and a huge single-tier end behind a red-brick gabled front | 399 Robux |
+  | Crown Hill Arena | high | a giant, about 61,000: a towering three-tier main stand, a vast single-tier end (The Hill), filled-in corners, big screens | 999 Robux |
+
+  Their size and layout are modelled on the grounds you named (Bournemouth's, Aston Villa's and Liverpool's), but they don't use those clubs' names, crests, sponsors or colours as branding. Roblox's rules don't allow selling other people's trademarks or brands for Robux, and a game that does can be taken down.
+- **Customise** (the CUSTOMISE tab): seat colour, accent lights, pitch pattern (stripes, plain, wide stripes, checks, rings) and floodlights (warm, daylight, your accent colour, or party lights that cycle colours). Owning a bigger stadium unlocks more options.
+- **Visit** other players in the server from the buttons at the bottom of the stadium screen.
+
+The stadium list, prices and options are in [`src/shared/Stadiums.luau`](src/shared/Stadiums.luau).
+
+### Selling stadiums for Robux
+
+Each paid stadium is a **Game Pass** (bought once, kept for good). Until you set them up, paid stadiums say *Coming soon* in the live game; in Studio there is a free **TEST UNLOCK** button so you can try them (test unlocks are never saved).
+
+1. Publish the game (*File → Publish to Roblox*).
+2. Go to the Creator Dashboard (https://create.roblox.com/dashboard/creations), open the game, then **Monetization → Passes → Create a Pass**. Make one each for *Harbourside Ground*, *Foundry Park* and *Crown Hill Arena*, with a picture (a screenshot of the stadium works).
+3. Open each pass, go to **Sales**, switch **Item for Sale** on and set the price.
+4. Copy each pass's **ID** (the number in its page address) into `gamePassId` for that stadium in `src/shared/Stadiums.luau`, save, and publish again.
+
+The price shown in the game comes straight from Roblox, so changing it on the dashboard is enough.
+
+### Saving
+
+Trophies, your chosen stadium and your customisation are saved with DataStores (`src/server/Data/Profiles.luau`): retries with backoff, `UpdateAsync` only, a session lock so joining a new server can't lose or copy data, autosave every minute, and a save when you leave or the server shuts down. If a save can't load, the player is asked to rejoin instead of playing on a blank profile.
+
+To test saving in Studio, turn on *Game Settings → Security → Enable Studio Access to API Services* (the game must be published first). Without it, Studio plays on a fresh profile that isn't saved, and the Output says so.
+
 ---
 
 ## Getting it into Roblox Studio (beginner steps)
@@ -87,10 +124,14 @@ default.project.json        tells Rojo where each folder goes in Studio
 src/shared/                 ReplicatedStorage.Shared (server and screens)
     Config.luau             timings and rules: change numbers here
     Types.luau              shapes of the messages the server sends
+    Stadiums.luau           the stadiums, prices (Game Pass IDs) and customise options
+    ProfileSchema.luau      what is saved per player, and cleaning old/bad saves
 src/server/                 ServerScriptService.Server (players can't see this)
     Main.server.luau        start-up, matches, checks every player message
     Net.luau                RemoteEvents + anti-spam limiter
     World.luau              the floodlit stadium in the background
+    StadiumService.luau     your own stadium: trophies, owning, customising, visiting
+    Data/Profiles.luau      saving each player's trophies and stadium (DataStore)
     Data/Players.luau       the player list (add players here)
     Game/AnswerMatcher.luau matching typed answers to players
     Game/QuestionBank.luau  making the clues
@@ -104,7 +145,10 @@ src/client/                 StarterPlayerScripts.Client
     Cabinet.luau            the trophy cabinet reveal after each clue
     Trophy.luau             draws the seven trophies
     Standings.luau          the leaderboard after each clue
-tests/run.luau              tests for the matcher, data and clues
+    StadiumScreen.luau      the MY STADIUM screen: shop, customise, visit, camera
+    StadiumBuilder.luau     builds the four stadiums from parts
+    TrophyModel.luau        the 3D trophies, grander as they get rarer
+tests/run.luau              tests for the matcher, data, clues, stadiums and saves
 ```
 
 **Server-authoritative:** the answers never leave the server. A player's screen only sends what they typed; the server decides if it is right, keeps the score, and only tells screens what to show. Messages from players are type-checked and rate-limited.
