@@ -19,6 +19,7 @@ local PlayerData = require(script.Parent.Data.Players)
 local AnswerMatcher = require(script.Parent.Game.AnswerMatcher)
 local QuestionBank = require(script.Parent.Game.QuestionBank)
 local Match = require(script.Parent.Game.Match)
+local StadiumService = require(script.Parent.StadiumService)
 local PlayerPrefs = require(script.Parent.PlayerPrefs)
 
 World.build()
@@ -72,6 +73,9 @@ local hooks: Match.Hooks = {
 			return best.Value
 		end
 		return score
+	end,
+	onTrophy = function(player, tier)
+		StadiumService.addTrophy(player, tier)
 	end,
 }
 

@@ -38,6 +38,7 @@ export type Hooks = {
 	sendResult: (Player, AnswerResult) -> (),
 	onRoundWin: (Player) -> (), -- online: add a win to the player's stats
 	onSoloScore: (Player, number) -> number, -- solo: record a score, returns best
+	onTrophy: (Player, number) -> (), -- a right answer won a trophy of this tier (for their stadium)
 }
 
 type Member = {
@@ -372,6 +373,7 @@ function Match._scoreQuestion(self: Match, q: QuestionBank.Question)
 			points = tiers[tier].points
 			m.score += points
 			m.gained = points
+			self.hooks.onTrophy(m.player, tier)
 		end
 		table.insert(results, {
 			userId = m.player.UserId,
