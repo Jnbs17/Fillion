@@ -32,6 +32,7 @@ local Settings = require(Shared.Progression.Settings)
 local Catalog = require(Shared.Progression.Catalog)
 local Playtime = require(Shared.Progression.Playtime)
 local Kit = require(script.Parent.Parent.Kit)
+local Responsive = require(script.Parent.Parent.Responsive)
 local Cabinet = require(script.Parent.Parent.Cabinet)
 local Hub = require(script.Parent.Hub)
 local T, F, make = Kit.Theme, Kit.Fonts, Kit.make
@@ -69,6 +70,10 @@ function Controller.start(ctx: Context)
 		return { ok = false, message = "Couldn't reach the server" }
 	end
 
+	-- Toasts, banners and pop-ups sit on their own scaled layer above every screen.
+	local layer = make("Frame", { Name = "Overlay", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 40, Parent = gui })
+	Responsive.fit(layer)
+
 	-- Toasts -------------------------------------------------------------------------
 	local toasts = make("Frame", {
 		Name = "Toasts",
@@ -78,7 +83,7 @@ function Controller.start(ctx: Context)
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 		ZIndex = 40,
-		Parent = gui,
+		Parent = layer,
 	}, { Kit.list(Enum.FillDirection.Vertical, 8, { HorizontalAlignment = Enum.HorizontalAlignment.Center }) })
 	local toastCount = 0
 
@@ -188,7 +193,7 @@ function Controller.start(ctx: Context)
 	local _, coinsText = statPill(2, 120)
 	local _, streakText = statPill(3, 86)
 	local hubButton = Kit.button("☰  HUB", "primary")
-	hubButton.Size = UDim2.fromOffset(110, 44)
+	hubButton.Size = UDim2.fromOffset(110, 48)
 	hubButton.TextSize = 16
 	hubButton.LayoutOrder = 4
 	hubButton.Parent = bar
@@ -242,6 +247,28 @@ function Controller.start(ctx: Context)
 		hub.open("daily")
 	end)
 
+	-- Keep the bar in Roblox's top bar row (right of its buttons), the two
+	-- chips under it, and everything big enough to tap on a touch screen.
+	Responsive.watch(function()
+		local barRow = Responsive.topbar
+		local right = 24 + Responsive.topbarRight
+		local pillHeight = if Responsive.touch then math.clamp(barRow - 8, 44, 56) else 44
+		bar.Size = UDim2.fromOffset(0, pillHeight + 4)
+		bar.Position = UDim2.new(1, -right, 0, math.max(6, (barRow - pillHeight - 4) / 2))
+		for _, child in bar:GetChildren() do
+			if child:IsA("GuiObject") then
+				child.Size = UDim2.fromOffset(child.Size.X.Offset, pillHeight)
+			end
+		end
+		local chipHeight = if Responsive.touch then 44 else 34
+		local below = math.max(barRow, 58) + 8
+		eventChip.Position = UDim2.new(1, -24, 0, below)
+		eventChip.Size = UDim2.fromOffset(0, chipHeight)
+		playChip.Position = UDim2.new(1, -24, 0, below + chipHeight + 8)
+		playChip.Size = UDim2.fromOffset(0, chipHeight)
+		toasts.Position = UDim2.new(0.5, 0, 0, below)
+	end)
+
 	-- minutes until the next playtime reward, and what it is
 	local function nextPlaytime(): (number?, string?)
 		local s = snap
@@ -257,8 +284,7 @@ function Controller.start(ctx: Context)
 	local dailyButton: TextButton? = nil
 	local rankedButton: TextButton? = nil
 	if column and column:IsA("Frame") then
-		column.Size += UDim2.fromOffset(0, 64)
-		local modes = make("Frame", { Name = "MoreModes", Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1, LayoutOrder = 6, Parent = column }, {
+		local modes = make("Frame", { Name = "MoreModes", Size = UDim2.new(1, 0, 0, if Responsive.touch then 56 else 48), BackgroundTransparency = 1, LayoutOrder = 6, Parent = column }, {
 			Kit.list(Enum.FillDirection.Horizontal, 10),
 		})
 		local function modeButton(text: string, order: number, onClick: () -> ()): TextButton
@@ -408,6 +434,7 @@ function Controller.start(ctx: Context)
 		local color = Hub.color(item and item.color, T.lime)
 		local emoji = if item and item.emoji and item.emoji ~= "" then item.emoji else "●"
 		local count = if emoji == "●" then 10 else 14
+		local effectY = Responsive.topbar + 220 -- about where the answer box is
 		for i = 1, count do
 			local angle = (i / count) * math.pi * 2 + math.random() * 0.4
 			local distance = 120 + math.random() * 120
@@ -417,12 +444,12 @@ function Controller.start(ctx: Context)
 				TextColor3 = color,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0, 300),
+				Position = UDim2.new(0.5, 0, 0, effectY),
 				Size = UDim2.fromOffset(36, 36),
 				ZIndex = 30,
-				Parent = gui,
+				Parent = layer,
 			})
-			Kit.tween(bit, 0.8, { Position = UDim2.new(0.5, math.cos(angle) * distance, 0, 300 + math.sin(angle) * distance * 0.6), TextTransparency = 1, Rotation = math.random(-90, 90) })
+			Kit.tween(bit, 0.8, { Position = UDim2.new(0.5, math.cos(angle) * distance, 0, effectY + math.sin(angle) * distance * 0.6), TextTransparency = 1, Rotation = math.random(-90, 90) })
 			task.delay(0.85, function()
 				bit:Destroy()
 			end)
@@ -444,7 +471,7 @@ function Controller.start(ctx: Context)
 			Position = UDim2.fromScale(0.5, 0.2),
 			Size = UDim2.new(1, 0, 0, 80),
 			ZIndex = 30,
-			Parent = gui,
+			Parent = layer,
 		})
 		Kit.stroke(T.ink, 3).Parent = banner
 		Kit.pop(banner, 0.4)
@@ -463,7 +490,7 @@ function Controller.start(ctx: Context)
 				Position = UDim2.new(x, 0, 0, -10),
 				Size = UDim2.fromOffset(44, 44),
 				ZIndex = 29,
-				Parent = gui,
+				Parent = layer,
 			})
 			local fall = 2 + math.random() * 1.5
 			task.delay(math.random() * 0.8, function()
@@ -501,6 +528,8 @@ function Controller.start(ctx: Context)
 	goldenButton.TextColor3 = T.gold
 	goldenButton.LayoutOrder = 3
 	goldenButton.Parent = helperBar
+	-- phones: a narrower column of bigger buttons, so it stays clear of the clue card
+	local helperButtons = { hintButton, skipButton, goldenButton }
 	local hintCallout = Kit.text({
 		Text = "",
 		RichText = true,
@@ -516,6 +545,17 @@ function Controller.start(ctx: Context)
 	})
 	Kit.corner(12).Parent = hintCallout
 	Kit.pad(10, 12).Parent = hintCallout
+	Responsive.watch(function()
+		local width = if Responsive.compact then 140 else 190
+		helperBar.Size = UDim2.fromOffset(width, 0)
+		helperBar.Position = UDim2.new(1, if Responsive.compact then -10 else -20, 0.5, Responsive.topbar / 2)
+		for _, b in helperButtons do
+			b.Size = UDim2.fromOffset(width - 20, if Responsive.touch then 56 else 44)
+			b.TextSize = if Responsive.compact then 14 else 15
+		end
+		hintCallout.Size = UDim2.fromOffset(width, 0)
+		hintCallout.TextSize = if Responsive.compact then 14 else 15
+	end)
 
 	local state: Types.State = { phase = "lobby", round = 0, question = 0, questionsPerRound = Config.QUESTIONS_PER_ROUND, rows = {} }
 
@@ -648,14 +688,14 @@ function Controller.start(ctx: Context)
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 45,
-		Parent = gui,
+		Parent = layer,
 	}, { Kit.corner(22), Kit.stroke(T.mint, 2, 0.2), Kit.pad(20), Kit.list(Enum.FillDirection.Vertical, 10, { HorizontalAlignment = Enum.HorizontalAlignment.Center }) })
 	local reminderTitle = Kit.text({ Text = "", FontFace = F.display, TextSize = 28, TextColor3 = T.mint, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 1, ZIndex = 46, Parent = reminder })
 	local reminderBody = Kit.text({ Text = "", RichText = true, TextSize = 17, TextColor3 = T.text, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, ZIndex = 46, Parent = reminder })
 	local reminderTrack = make("Frame", { Size = UDim2.new(1, 0, 0, 10), BackgroundColor3 = T.edge, BorderSizePixel = 0, LayoutOrder = 3, ZIndex = 46, Parent = reminder }, { Kit.corner() })
 	local reminderFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.mint, BorderSizePixel = 0, ZIndex = 47, Parent = reminderTrack }, { Kit.corner() })
 	local keepPlaying = Kit.button("KEEP PLAYING", "primary")
-	keepPlaying.Size = UDim2.fromOffset(220, 46)
+	keepPlaying.Size = UDim2.fromOffset(220, if Responsive.touch then 56 else 46)
 	keepPlaying.LayoutOrder = 4
 	keepPlaying.ZIndex = 46
 	keepPlaying.Parent = reminder

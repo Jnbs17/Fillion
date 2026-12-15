@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Responsive = require(script.Parent.Responsive)
 local Kit = require(script.Parent.Kit)
 local Lobby = require(script.Parent.Lobby)
 local Hud = require(script.Parent.Hud)
@@ -32,13 +33,22 @@ pcall(function()
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 end)
 
+-- Phones and tablets stay in landscape (the screens are built for it).
+local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+playerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
+
+-- The whole screen, notches included: Responsive keeps content inside the
+-- safe area with padding, and lets backgrounds reach the edges.
 local gui = Kit.make("ScreenGui", {
 	Name = "Fillion",
 	IgnoreGuiInset = true,
 	ResetOnSpawn = false,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	Parent = player:WaitForChild("PlayerGui"),
+	Parent = playerGui,
 })
+gui.ScreenInsets = Enum.ScreenInsets.None
+gui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None
+Responsive.init(gui)
 local lobby = Lobby.build(gui)
 local hud = Hud.build(gui)
 
