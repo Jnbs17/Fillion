@@ -44,7 +44,7 @@ local function storeName(kind: BoardKind, now: number): string
 	elseif kind == "daily" then
 		return "Daily7_D" .. Calendar.day(now)
 	end
-	return "Ranked_S" .. Calendar.season(now)
+	return "Ranked_S" .. Calendar.rankedSeason(now)
 end
 
 local stores: { [string]: OrderedDataStore } = {}

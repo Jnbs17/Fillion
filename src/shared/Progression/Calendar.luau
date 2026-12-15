@@ -5,7 +5,8 @@
 	Everything runs on UTC so every server agrees.
 	  * a day starts at 00:00 UTC (Daily 7, daily challenges, streaks)
 	  * a week starts Monday 00:00 UTC (weekly leaderboards, events)
-	  * a season is Settings.SEASON.WEEKS weeks (season pass, ranked)
+	  * a season pass season is Settings.SEASON.DAYS days, each with its own theme
+	  * a ranked season is Settings.RANKED.SEASON_WEEKS weeks
 
 	Pass `os.time()` in. No Roblox-only code here, so it can be tested.
 ]]
@@ -35,15 +36,28 @@ function Calendar.secondsToNextWeek(now: number): number
 	return WEEK - ((now - MONDAY_OFFSET) % WEEK)
 end
 
--- Season 1 started on Monday 14 December 2026 (week 2971).
+-- Season 1 started on Monday 14 December 2026 (week 2971), 00:00 UTC.
 local FIRST_SEASON_WEEK = 2971
+local FIRST_SEASON_DAY = (FIRST_SEASON_WEEK * WEEK + MONDAY_OFFSET) // DAY
+
+-- Season pass seasons: a new one every Settings.SEASON.DAYS days.
 function Calendar.season(now: number): number
-	return math.max(1, math.floor((Calendar.week(now) - FIRST_SEASON_WEEK) / Settings.SEASON.WEEKS) + 1)
+	return math.max(1, (Calendar.day(now) - FIRST_SEASON_DAY) // Settings.SEASON.DAYS + 1)
 end
 
 function Calendar.secondsToNextSeason(now: number): number
-	local weeksIn = (Calendar.week(now) - FIRST_SEASON_WEEK) % Settings.SEASON.WEEKS
-	return (Settings.SEASON.WEEKS - weeksIn - 1) * WEEK + Calendar.secondsToNextWeek(now)
+	local daysIn = (Calendar.day(now) - FIRST_SEASON_DAY) % Settings.SEASON.DAYS
+	return (Settings.SEASON.DAYS - daysIn - 1) * DAY + Calendar.secondsToNextDay(now)
+end
+
+-- Ranked seasons are longer, so ratings mean something: every Settings.RANKED.SEASON_WEEKS weeks.
+function Calendar.rankedSeason(now: number): number
+	return math.max(1, (Calendar.week(now) - FIRST_SEASON_WEEK) // Settings.RANKED.SEASON_WEEKS + 1)
+end
+
+function Calendar.secondsToNextRankedSeason(now: number): number
+	local weeksIn = (Calendar.week(now) - FIRST_SEASON_WEEK) % Settings.RANKED.SEASON_WEEKS
+	return (Settings.RANKED.SEASON_WEEKS - weeksIn - 1) * WEEK + Calendar.secondsToNextWeek(now)
 end
 
 --[[
