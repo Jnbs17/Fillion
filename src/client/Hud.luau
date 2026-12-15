@@ -18,6 +18,7 @@ local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
 local Kit = require(script.Parent.Kit)
 local Cabinet = require(script.Parent.Cabinet)
 local Standings = require(script.Parent.Standings)
+local Suggest = require(script.Parent.Suggest)
 local T, F, make = Kit.Theme, Kit.Fonts, Kit.make
 
 local Hud = {}
@@ -55,10 +56,10 @@ function Hud.build(parent: Instance): Hud
 		make("UIGradient", {
 			Rotation = 90,
 			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.2),
-				NumberSequenceKeypoint.new(0.3, 0.55),
-				NumberSequenceKeypoint.new(0.7, 0.55),
-				NumberSequenceKeypoint.new(1, 0.1),
+				NumberSequenceKeypoint.new(0, 0.3),
+				NumberSequenceKeypoint.new(0.3, 0.7),
+				NumberSequenceKeypoint.new(0.7, 0.7),
+				NumberSequenceKeypoint.new(1, 0.25),
 			}),
 		}),
 	})
@@ -107,17 +108,18 @@ function Hud.build(parent: Instance): Hud
 	})
 	local pipFrames: { Frame } = {}
 	for i = 1, Config.QUESTIONS_PER_ROUND do
-		pipFrames[i] = make("Frame", { Size = UDim2.fromOffset(26, 6), BackgroundColor3 = T.line, BorderSizePixel = 0, LayoutOrder = i, Parent = pips }, { Kit.corner() })
+		pipFrames[i] = make("Frame", { Size = UDim2.fromOffset(26, 6), BackgroundColor3 = T.edge, BorderSizePixel = 0, LayoutOrder = i, Parent = pips }, { Kit.corner() })
 	end
 
 	local timerBadge = make("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.fromOffset(72, 56),
-		BackgroundColor3 = T.panel,
+		BackgroundColor3 = T.glass,
+		BackgroundTransparency = 0.2,
 		BorderSizePixel = 0,
 		Parent = top,
-	}, { Kit.corner(16) })
+	}, { Kit.corner(), Kit.sheen() })
 	local timerStroke = Kit.stroke(T.lime, 2)
 	timerStroke.Parent = timerBadge
 	local timerText = Kit.text({
@@ -161,7 +163,7 @@ function Hud.build(parent: Instance): Hud
 		Name = "Prompt",
 		Text = "",
 		FontFace = F.display,
-		TextSize = 34,
+		TextSize = 38,
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		LayoutOrder = 2,
@@ -181,6 +183,7 @@ function Hud.build(parent: Instance): Hud
 		Name = "Answer",
 		Size = UDim2.new(1, -164, 1, 0),
 		BackgroundColor3 = T.bg,
+		BackgroundTransparency = 0.25,
 		TextColor3 = T.text,
 		PlaceholderText = "Type a player's name…",
 		PlaceholderColor3 = T.muted,
@@ -190,14 +193,14 @@ function Hud.build(parent: Instance): Hud
 		ClearTextOnFocus = false,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = inputRow,
-	}, { Kit.corner(14), Kit.pad(0, 18) })
-	local inputStroke = Kit.stroke(T.line, 2)
+	}, { Kit.corner(), Kit.pad(0, 24) })
+	local inputStroke = Kit.stroke(T.edge, 2)
 	inputStroke.Parent = input
 	input.Focused:Connect(function()
 		Kit.tween(inputStroke, 0.2, { Color = T.lime })
 	end)
 	input.FocusLost:Connect(function()
-		Kit.tween(inputStroke, 0.2, { Color = T.line })
+		Kit.tween(inputStroke, 0.2, { Color = T.edge })
 	end)
 	local lockButton = Kit.button("LOCK IN", "primary")
 	lockButton.AnchorPoint = Vector2.new(1, 0)
@@ -213,7 +216,8 @@ function Hud.build(parent: Instance): Hud
 		LayoutOrder = 2,
 		Parent = inputZone,
 	})
-	local HINT = "One answer per clue. Typos and missing accents are fine."
+	local HINT = "One answer per clue. Typos are fine: we'll suggest the right spelling."
+	local suggest = Suggest.build(inputZone, input, 3) -- autocorrect "Did you mean…?" card
 
 	-- zone 2: locked in
 	local lockedZone = make("Frame", {
@@ -253,13 +257,14 @@ function Hud.build(parent: Instance): Hud
 		Position = UDim2.fromScale(0.5, 0.47),
 		Size = UDim2.new(0.92, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = T.panel,
-		BackgroundTransparency = 0.05,
+		BackgroundColor3 = T.glass,
+		BackgroundTransparency = 0.22,
 		Visible = false,
 		Parent = root,
 	}, {
-		Kit.corner(22),
-		Kit.stroke(T.line, 1, 0.4),
+		Kit.corner(28),
+		Kit.stroke(T.line, 1, 0.86),
+		Kit.sheen(),
 		make("UISizeConstraint", { MaxSize = Vector2.new(620, math.huge) }),
 		Kit.pad(28, 32),
 		Kit.list(Enum.FillDirection.Vertical, 14, { HorizontalAlignment = Enum.HorizontalAlignment.Center }),
@@ -399,7 +404,7 @@ function Hud.build(parent: Instance): Hud
 			local done = i < s.question or (i == s.question and (s.phase == "reveal" or s.phase == "standings")) or s.phase == "roundEnd"
 			local now = i == s.question and s.phase == "question"
 			Kit.tween(pip, 0.25, {
-				BackgroundColor3 = if done then T.lime elseif now then T.text else T.line,
+				BackgroundColor3 = if done then T.lime elseif now then T.text else T.edge,
 				Size = UDim2.fromOffset(if now then 40 else 26, 6),
 			})
 		end
@@ -409,14 +414,14 @@ function Hud.build(parent: Instance): Hud
 		Kit.clear(strip)
 		for rank, row in s.rows do
 			local isMe = row.userId == me
-			local ringColor = if s.phase == "question" and row.answered then T.good elseif isMe then T.lime else T.line
+			local ringColor = if s.phase == "question" and row.answered then T.good elseif isMe then T.lime else T.edge
 			local cardFrame = make("Frame", {
 				Size = UDim2.fromOffset(118, 108),
-				BackgroundColor3 = if row.isWinner then T.lime else T.panel,
-				BackgroundTransparency = if row.isWinner then 0 else 0.15,
+				BackgroundColor3 = if row.isWinner then T.lime else T.glass,
+				BackgroundTransparency = if row.isWinner then 0 else 0.25,
 				LayoutOrder = rank,
 				Parent = strip,
-			}, { Kit.corner(16), Kit.stroke(if isMe then T.lime else T.line, if isMe then 2 else 1, if isMe then 0 else 0.5) })
+			}, { Kit.corner(20), Kit.stroke(if isMe then T.lime else T.line, if isMe then 2 else 1, if isMe then 0 else 0.88) })
 			local av = Kit.avatar(row.userId, row.name, 48, ringColor)
 			av.AnchorPoint = Vector2.new(0.5, 0)
 			av.Position = UDim2.new(0.5, 0, 0, 10)
@@ -440,7 +445,7 @@ function Hud.build(parent: Instance): Hud
 	local function podiumColumn(order: number, place: number, row: Types.TableRow)
 		local heights = { 120, 90, 70 }
 		local col = make("Frame", { Size = UDim2.fromOffset(130, 220), BackgroundTransparency = 1, LayoutOrder = order, Parent = podium })
-		local av = Kit.avatar(row.userId, row.name, if place == 1 then 64 else 52, if place == 1 then T.gold else T.line)
+		local av = Kit.avatar(row.userId, row.name, if place == 1 then 64 else 52, if place == 1 then T.gold else T.edge)
 		av.AnchorPoint = Vector2.new(0.5, 1)
 		av.Position = UDim2.new(0.5, 0, 1, -(heights[place] + 26))
 		av.Parent = col
@@ -619,6 +624,11 @@ function Hud.build(parent: Instance): Hud
 	end
 
 	local function onResult(result: Types.AnswerResult)
+		if result.verdict == "suggest" then
+			suggest.show(result.text, result.options or {})
+			return
+		end
+		suggest.hide()
 		if result.verdict == "locked" then
 			Kit.sound("lock")
 			return

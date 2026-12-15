@@ -89,6 +89,62 @@ check("short not fuzzy", #AnswerMatcher.candidates(index, "kant") == 0)
 check("gibberish", #AnswerMatcher.candidates(index, "asdfghjk") == 0)
 check("too short", #AnswerMatcher.candidates(index, "a") == 0)
 
+-- autocorrect lookup ----------------------------------------------------------
+local function look(typed: string): (string, { string })
+	local kind, ids = AnswerMatcher.lookup(index, typed)
+	local names = {}
+	for _, id in ids do
+		table.insert(names, players[id].name)
+	end
+	return kind, names
+end
+local k, n = look("Wayne Rooney")
+check("lookup exact", k == "exact" and #n == 1 and n[1] == "Wayne Rooney", k)
+k, n = look("viegil van dilk")
+check("lookup corrects two typos", k == "corrected" and n[1] == "Virgil van Dijk", k .. " " .. tostring(n[1]))
+k, n = look("lewandoski")
+check("lookup corrects surname", k == "corrected" and n[1] == "Robert Lewandowski", k)
+k, n = look("ibrahimovicc")
+check("lookup corrects long surname", k == "corrected" and n[1] == "Zlatan Ibrahimović", k)
+k, n = look("silva")
+check("lookup shared surname gives several", k == "exact" and #n >= 2, k .. " " .. #n)
+k = look("qwertyuiop")
+check("lookup gibberish", k == "none", k)
+
+-- speed with a big list: 5,000 made-up players, 300 misspelt lookups
+do
+	local syllables = { "ka", "lo", "mi", "ne", "ro", "sa", "ti", "vu", "be", "do", "fa", "gu", "ha", "ji", "ze", "an", "el", "or" }
+	local rng = Random.new(99)
+	local function word(len: number): string
+		local out = {}
+		for _ = 1, len do
+			table.insert(out, syllables[rng:NextInteger(1, #syllables)])
+		end
+		return table.concat(out)
+	end
+	local big = {}
+	for id = 1, 5000 do
+		big[id] = { id = id, name = word(rng:NextInteger(2, 3)) .. " " .. word(rng:NextInteger(2, 4)) }
+	end
+	local t0 = os.clock()
+	local bigIndex = AnswerMatcher.buildIndex(big)
+	local built = os.clock() - t0
+	t0 = os.clock()
+	local found = 0
+	for i = 1, 300 do
+		local name = big[i * 13].name
+		local typo = string.sub(name, 1, 3) .. "x" .. string.sub(name, 5) -- one wrong letter
+		local kind, ids = AnswerMatcher.lookup(bigIndex, typo)
+		if kind ~= "none" and table.find(ids, i * 13) then
+			found += 1
+		end
+	end
+	local perLookup = (os.clock() - t0) / 300 * 1000
+	print(("big list: built in %.0f ms, %.2f ms per misspelt lookup, %d/300 corrected"):format(built * 1000, perLookup, found))
+	check("big list lookups stay fast (< 15 ms each)", perLookup < 15, tostring(perLookup))
+	check("big list corrects typos", found >= 290, tostring(found))
+end
+
 -- judging -------------------------------------------------------------------
 local realMadrid = {}
 local arsenal = {}

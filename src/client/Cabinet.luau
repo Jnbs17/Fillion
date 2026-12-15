@@ -24,8 +24,8 @@ local Cabinet = {}
 
 local MAX_SHOWN = 5
 local CABINET_HEIGHT = 340
-local WOOD_LIGHT = Color3.fromRGB(110, 72, 44)
-local WOOD_DARK = Color3.fromRGB(58, 36, 22)
+local CASE_TOP = Color3.fromRGB(24, 29, 42)
+local CASE_BOTTOM = Color3.fromRGB(8, 10, 16)
 
 export type Cabinet = {
 	root: CanvasGroup,
@@ -79,7 +79,7 @@ function Cabinet.build(parent: Instance): Cabinet
 		Parent = header,
 	})
 
-	-- the wooden cabinet
+	-- the cabinet: dark metal and glass with an LED strip along the top
 	local frame = make("Frame", {
 		Size = UDim2.new(1, 0, 0, CABINET_HEIGHT),
 		BackgroundColor3 = Color3.new(1, 1, 1),
@@ -87,11 +87,22 @@ function Cabinet.build(parent: Instance): Cabinet
 		LayoutOrder = 2,
 		Parent = root,
 	}, {
-		Kit.corner(20),
-		make("UIGradient", { Rotation = 90, Color = ColorSequence.new(WOOD_LIGHT, WOOD_DARK) }),
-		make("UIStroke", { Color = Color3.fromRGB(30, 18, 10), Thickness = 3 }),
-		Kit.pad(14),
+		Kit.corner(26),
+		make("UIGradient", { Rotation = 90, Color = ColorSequence.new(CASE_TOP, CASE_BOTTOM) }),
+		Kit.stroke(T.line, 1, 0.85),
+		Kit.pad(16),
 	})
+	local led = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, -10),
+		Size = UDim2.new(0.6, 0, 0, 3),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Parent = frame,
+	}, { Kit.corner() })
+	local ledGradient = Kit.gradient({ T.violet, T.lime, T.mint, T.violet }, 0)
+	ledGradient.Parent = led
+	Kit.shimmer(ledGradient, 2.5)
 	local shelves = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = frame }, {
 		Kit.list(Enum.FillDirection.Horizontal, 10, { HorizontalAlignment = Enum.HorizontalAlignment.Center }),
 	})
@@ -123,9 +134,20 @@ function Cabinet.build(parent: Instance): Cabinet
 			BorderSizePixel = 0,
 			Parent = slot,
 		}, {
-			make("UICorner", { CornerRadius = UDim.new(0, 12) }),
-			make("UIStroke", { Color = if isMe then T.lime else Color3.fromRGB(180, 200, 230), Thickness = if isMe then 2 else 1, Transparency = if isMe then 0 else 0.6 }),
+			make("UICorner", { CornerRadius = UDim.new(0, 16) }),
 		})
+		local caseStroke = make("UIStroke", {
+			Color = if r.tier >= 5 then T.gold elseif isMe then T.lime else Color3.fromRGB(180, 200, 230),
+			Thickness = if r.tier >= 5 or isMe then 2 else 1,
+			Transparency = if r.tier >= 5 or isMe then 0 else 0.7,
+			Parent = glass,
+		})
+		if r.tier >= #Config.TIERS - 1 then
+			-- rare cases get an animated gold frame
+			local g = Kit.gradient({ T.gold, Color3.new(1, 1, 1), T.gold }, 45)
+			g.Parent = caseStroke
+			Kit.shimmer(g, 1.5)
+		end
 		-- spotlight from the top of the case
 		make("Frame", {
 			Size = UDim2.fromScale(1, 1),
@@ -152,11 +174,6 @@ function Cabinet.build(parent: Instance): Cabinet
 			Parent = glass,
 		})
 		if tierInfo then
-			if r.tier >= 5 then
-				local rays = Trophy.rays(accent, math.floor(trophyPx * 1.5))
-				rays.Position = UDim2.fromScale(0.5, 0.55)
-				rays.Parent = stand
-			end
 			local trophy = Trophy.build(r.tier, trophyPx)
 			trophy.Parent = stand
 		else
@@ -194,15 +211,24 @@ function Cabinet.build(parent: Instance): Cabinet
 		})
 		Kit.text({ Text = "?", FontFace = F.display, TextSize = 40, TextColor3 = T.text, TextTransparency = 0.3, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 6, Parent = door })
 
-		-- shelf
+		-- glass shelf with a light strip in the tier colour
 		make("Frame", {
-			Position = UDim2.new(0, -4, 0.62, -4),
-			Size = UDim2.new(1, 8, 0, 8),
-			BackgroundColor3 = Color3.fromRGB(150, 100, 60),
+			Position = UDim2.new(0, -2, 0.62, -3),
+			Size = UDim2.new(1, 4, 0, 6),
+			BackgroundColor3 = if tierInfo then accent else Color3.fromRGB(70, 78, 96),
 			BorderSizePixel = 0,
 			ZIndex = 3,
 			Parent = slot,
-		}, { make("UICorner", { CornerRadius = UDim.new(0, 3) }) })
+		}, { Kit.corner(), Kit.gradient({ Color3.fromRGB(60, 60, 60), Color3.new(1, 1, 1), Color3.fromRGB(60, 60, 60) }, 0) })
+
+		-- ribbon for the rare tiers
+		if tierInfo and r.tier >= 5 then
+			local ribbon = Kit.chip(if r.tier >= #Config.TIERS then "LEGENDARY" elseif r.tier >= #Config.TIERS - 1 then "EPIC" else "RARE", accent, true)
+			ribbon.AnchorPoint = Vector2.new(0.5, 0.5)
+			ribbon.Position = UDim2.fromScale(0.5, 0)
+			ribbon.ZIndex = 8
+			ribbon.Parent = slot
+		end
 
 		-- rarity meter
 		local meter = make("Frame", {
@@ -216,7 +242,7 @@ function Cabinet.build(parent: Instance): Cabinet
 		for i = 1, pipCount do
 			pips[i] = make("Frame", {
 				Size = UDim2.new(1 / pipCount, -3, 1, 0),
-				BackgroundColor3 = Color3.fromRGB(40, 28, 18),
+				BackgroundColor3 = Color3.fromRGB(40, 46, 62),
 				BorderSizePixel = 0,
 				LayoutOrder = i,
 				Parent = meter,
@@ -231,9 +257,9 @@ function Cabinet.build(parent: Instance): Cabinet
 			BorderSizePixel = 0,
 			Parent = slot,
 		}, {
-			make("UICorner", { CornerRadius = UDim.new(0, 10) }),
-			make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(40, 30, 22), Color3.fromRGB(26, 18, 12)) }),
-			make("UIStroke", { Color = Color3.fromRGB(190, 150, 80), Transparency = 0.4 }),
+			make("UICorner", { CornerRadius = UDim.new(0, 12) }),
+			make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(30, 36, 50), Color3.fromRGB(18, 22, 32)) }),
+			make("UIStroke", { Color = if tierInfo then accent else Color3.new(1, 1, 1), Transparency = if tierInfo then 0.5 else 0.88 }),
 			Kit.pad(6, 8),
 			Kit.list(Enum.FillDirection.Vertical, 1, { HorizontalAlignment = Enum.HorizontalAlignment.Center }),
 		})

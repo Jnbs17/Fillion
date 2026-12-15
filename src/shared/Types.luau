@@ -52,12 +52,13 @@ export type State = {
 	newBest: boolean?, -- solo: this round beat your best
 }
 
-export type Verdict = "locked" | "unknown" | "ambiguous" | "closed" | "already" | "slow"
+export type Verdict = "locked" | "suggest" | "unknown" | "ambiguous" | "closed" | "already" | "slow"
 
 export type AnswerResult = {
 	verdict: Verdict,
 	name: string?, -- the player we matched, if any
 	text: string, -- message to show
+	options: { string }?, -- suggest: names to pick from; send the chosen number back with Confirm
 }
 
 -- Client -> server

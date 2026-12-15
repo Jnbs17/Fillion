@@ -19,6 +19,7 @@ local Kit = require(script.Parent.Kit)
 local Lobby = require(script.Parent.Lobby)
 local Hud = require(script.Parent.Hud)
 local StadiumScreen = require(script.Parent.StadiumScreen)
+local Music = require(script.Parent.Music)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild(Config.REMOTES_FOLDER)
@@ -99,10 +100,25 @@ function showScreen(phase: Types.Phase)
 	end
 end
 
+-- How much to blur the stadium behind each screen.
+local BLUR: { [string]: number } = {
+	lobby = 18,
+	waiting = 16,
+	countdown = 12,
+	question = 8,
+	reveal = 20,
+	standings = 20,
+	roundEnd = 20,
+}
+
+task.spawn(Music.start)
+
 StateEvent.OnClientEvent:Connect(function(newState: Types.State)
 	local previous = state
 	state = newState
 	showScreen(newState.phase)
+	Kit.setBlur(BLUR[newState.phase] or 10)
+	Music.setPhase(newState.phase)
 	if newState.phase ~= "lobby" then
 		hud.render(newState, player.UserId, previous)
 	end
@@ -145,4 +161,5 @@ RunService.Heartbeat:Connect(function()
 end)
 
 showScreen("lobby")
+Kit.setBlur(BLUR.lobby)
 renderLobbyStats()

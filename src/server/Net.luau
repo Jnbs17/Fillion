@@ -4,7 +4,8 @@
 	plus a small rate limiter so nobody can spam answers.
 
 	Server -> player:  State, AnswerResult
-	Player -> server:  Submit (an answer), Request ("solo" / "online" / "leave")
+	Player -> server:  Submit (an answer), Confirm (pick an autocorrect suggestion),
+	                   Request ("solo" / "online" / "leave"), SetMusic (on/off)
 	Stadium:           StadiumView, StadiumNotice (server -> player),
 	                   StadiumRequest (player -> server)
 
@@ -33,6 +34,8 @@ Net.State = remote("State")
 Net.AnswerResult = remote("AnswerResult")
 Net.Submit = remote("Submit")
 Net.Request = remote("Request")
+Net.Confirm = remote("Confirm")
+Net.SetMusic = remote("SetMusic")
 -- Your own stadium (see StadiumService)
 Net.StadiumView = remote("StadiumView")
 Net.StadiumNotice = remote("StadiumNotice")

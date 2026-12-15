@@ -36,13 +36,14 @@ function Standings.build(parent: Instance): Standings
 		Position = UDim2.new(0.5, 0, 0, 124),
 		Size = UDim2.new(0.92, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = T.panel,
-		BackgroundTransparency = 0.05,
+		BackgroundColor3 = T.glass,
+		BackgroundTransparency = 0.22,
 		Visible = false,
 		Parent = parent,
 	}, {
-		Kit.corner(22),
-		Kit.stroke(T.line, 1, 0.4),
+		Kit.corner(28),
+		Kit.stroke(T.line, 1, 0.86),
+		Kit.sheen(),
 		make("UISizeConstraint", { MaxSize = Vector2.new(620, math.huge) }),
 		Kit.pad(22, 24),
 		Kit.list(Enum.FillDirection.Vertical, 14),
@@ -76,7 +77,7 @@ function Standings.build(parent: Instance): Standings
 				Parent = board,
 			}, {
 				Kit.corner(14),
-				Kit.stroke(if isMe then T.lime else T.line, if isMe then 2 else 1, if isMe then 0 else 0.5),
+				Kit.stroke(if isMe then T.lime else T.line, if isMe then 2 else 1, if isMe then 0 else 0.9),
 				Kit.pad(8, 14),
 			})
 			Kit.text({ Text = tostring(rank), FontFace = F.display, TextSize = 24, TextColor3 = if rank == 1 then T.lime else T.text, Size = UDim2.new(0, 28, 1, 0), Parent = frame })
