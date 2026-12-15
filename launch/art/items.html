@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fillion store icons</title>
+<!--
+  512x512 icons for every game pass and developer product. Roblox crops these to a
+  circle, so everything important sits inside the middle circle.
+  Open items.html#vip (any key from ITEMS below) to view one, or run
+  `node launch/art/render.js` to export them all into launch/images/store/.
+-->
+<style>
+  @font-face { font-family: "Barlow Condensed"; font-weight: 900; src: url(fonts/barlow-condensed-latin-900-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Barlow Condensed"; font-weight: 800; src: url(fonts/barlow-condensed-latin-800-normal.woff2) format("woff2"); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; }
+  #card { width: 512px; height: 512px; position: relative; overflow: hidden; background: #06080e; }
+  #label { position: absolute; left: 0; right: 0; bottom: 92px; text-align: center; font-family: "Barlow Condensed", sans-serif; font-weight: 900; font-size: 64px; line-height: 0.9; text-transform: uppercase; color: #f6f8fc; text-shadow: 0 4px 16px rgba(0,0,0,0.8); }
+  #badge { position: absolute; left: 0; right: 0; top: 70px; text-align: center; }
+  #badge span { display: inline-block; font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 34px; letter-spacing: 0.08em; padding: 4px 18px; border-radius: 999px; color: #06080e; }
+</style>
+</head>
+<body>
+<div id="card"><svg id="art" width="512" height="512" viewBox="0 0 512 512"></svg><div id="badge"></div><div id="label"></div></div>
+<script>
+const LIME = "#c8ff2e", GOLD = "#ffcd46", MINT = "#40f0be", VIOLET = "#8466ff", PINK = "#ff5cd6";
+
+const coin = (x, y, r) => `<g><ellipse cx="${x}" cy="${y + r * 0.18}" rx="${r}" ry="${r * 0.42}" fill="#a86d00"/><ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.42}" fill="url(#gold)"/><ellipse cx="${x}" cy="${y}" rx="${r * 0.66}" ry="${r * 0.26}" fill="none" stroke="#a86d00" stroke-width="5"/></g>`;
+const stack = (x, y, n, r) => Array.from({ length: n }, (_, i) => coin(x, y - i * r * 0.24, r)).join("");
+const star = (cx, cy, R, fill) => { let p = ""; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? R * 0.45 : R; p += `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)} `; } return `<polygon points="${p}" fill="${fill}"/>`; };
+const cup = (cx, top, s, fill) => `<g transform="translate(${cx - 100 * s} ${top}) scale(${s})">
+  <path d="M40 30 C 0 30 0 100 60 110 M160 30 C 200 30 200 100 140 110" stroke="${fill}" stroke-width="16" fill="none" stroke-linecap="round"/>
+  <path d="M40 20 L160 20 C160 110 130 140 100 140 C70 140 40 110 40 20 Z" fill="${fill}"/>
+  <rect x="90" y="138" width="20" height="40" fill="${fill}"/><path d="M60 200 L140 200 L130 176 L70 176 Z" fill="${fill}"/></g>`;
+const shirt = (cx, cy, s, fill, trim) => `<g transform="translate(${cx} ${cy}) scale(${s})"><path d="M-40 -70 L-80 -50 L-110 0 L-80 18 L-62 -6 L-62 80 L62 80 L62 -6 L80 18 L110 0 L80 -50 L40 -70 C30 -50 -30 -50 -40 -70 Z" fill="${fill}" stroke="${trim}" stroke-width="6" stroke-linejoin="round"/><path d="M-40 -70 C-30 -50 30 -50 40 -70" stroke="${trim}" stroke-width="10" fill="none"/></g>`;
+const bolt = (cx, cy, s, fill) => `<path transform="translate(${cx} ${cy}) scale(${s})" d="M10 -110 L-60 10 L-6 10 L-24 110 L60 -20 L6 -20 Z" fill="${fill}"/>`;
+const confetti = (n, seed, cols) => { let out = "", s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < n; i++) { const x = 110 + r() * 292, y = 110 + r() * 170; out += `<rect x="${x}" y="${y}" width="${10 + r() * 10}" height="${22 + r() * 14}" rx="3" fill="${cols[i % cols.length]}" transform="rotate(${r() * 180} ${x} ${y})"/>`; } return out; };
+const stadium = (fill) => `<ellipse cx="256" cy="230" rx="170" ry="90" fill="#1e2432" stroke="${fill}" stroke-width="8"/><ellipse cx="256" cy="236" rx="120" ry="56" fill="#164d29"/><ellipse cx="256" cy="236" rx="120" ry="56" fill="none" stroke="#e8f5e8" stroke-opacity=".6" stroke-width="4"/><line x1="256" y1="180" x2="256" y2="292" stroke="#e8f5e8" stroke-opacity=".6" stroke-width="4"/>
+  ${[150, 362].map(x => `<rect x="${x - 4}" y="110" width="8" height="90" fill="#5b6476"/><rect x="${x - 26}" y="100" width="52" height="22" rx="4" fill="#fffbe8"/>`).join("")}`;
+
+/* key: [label, badge, accent, art] — badge is PASS or a pack size */
+const ITEMS = {
+  // game passes (Progression/Settings.luau PASSES)
+  vip: ["VIP", "PASS", GOLD, () => `<path d="M136 250 L160 130 L210 190 L256 110 L302 190 L352 130 L376 250 Z" fill="url(#gold)"/><rect x="136" y="250" width="240" height="40" rx="10" fill="url(#gold)"/>${[176, 256, 336].map(x => `<circle cx="${x}" cy="270" r="10" fill="#06080e" opacity=".5"/>`).join("")}`],
+  doubleCoins: ["Double coins", "PASS", GOLD, () => `${stack(206, 270, 5, 72)}${stack(316, 286, 3, 62)}<text x="390" y="190" text-anchor="middle" font-family="Barlow Condensed" font-weight="900" font-size="120" fill="${LIME}" stroke="#06080e" stroke-width="8" paint-order="stroke">x2</text>`],
+  extraStadiumSpace: ["Extra space", "PASS", MINT, () => `${stadium(MINT)}<text x="256" y="250" text-anchor="middle" font-family="Barlow Condensed" font-weight="900" font-size="90" fill="${LIME}" stroke="#06080e" stroke-width="8" paint-order="stroke">+</text>`],
+  // stadium passes (Stadiums.luau)
+  stadium_harbour: ["Harbourside", "STADIUM", MINT, () => stadium(MINT)],
+  stadium_foundry: ["Foundry Park", "STADIUM", "#e07a52", () => stadium("#e07a52")],
+  stadium_crown: ["Crown Hill", "STADIUM", GOLD, () => stadium(GOLD) + star(256, 150, 34, "url(#gold)")],
+  // developer products (Progression/Settings.luau PRODUCTS)
+  coins_small: ["500 coins", "BAG", GOLD, () => stack(256, 260, 3, 80)],
+  coins_medium: ["1,500 coins", "CRATE", GOLD, () => stack(200, 270, 4, 70) + stack(320, 280, 3, 66)],
+  coins_large: ["5,000 coins", "VAULT", GOLD, () => stack(170, 280, 4, 60) + stack(256, 262, 6, 66) + stack(342, 280, 4, 60)],
+  hints_pack: ["5 hints", "PACK", MINT, () => `<circle cx="256" cy="190" r="86" fill="${MINT}"/><rect x="222" y="262" width="68" height="44" rx="10" fill="#96a0b6"/><path d="M226 200 Q256 140 286 200" stroke="#06080e" stroke-width="10" fill="none" stroke-linecap="round" opacity=".55"/><circle cx="226" cy="160" r="18" fill="#fff" opacity=".6"/>`],
+  skips_pack: ["5 skips", "PACK", VIOLET, () => `<path d="M140 120 L250 210 L140 300 Z M250 120 L360 210 L250 300 Z" fill="${VIOLET}"/><rect x="364" y="120" width="26" height="180" rx="6" fill="${VIOLET}"/>`],
+  golden_pack: ["3 Golden Answers", "PACK", GOLD, () => `<circle cx="256" cy="200" r="120" fill="url(#halo)"/>${star(256, 200, 100, "url(#gold)")}`],
+  season_premium: ["Season pass", "PREMIUM", GOLD, () => `<g transform="rotate(-8 256 210)"><rect x="110" y="130" width="292" height="160" rx="22" fill="url(#gold)"/><circle cx="110" cy="210" r="26" fill="#06080e"/><circle cx="402" cy="210" r="26" fill="#06080e"/><line x1="320" y1="140" x2="320" y2="280" stroke="#06080e" stroke-width="5" stroke-dasharray="12 10" opacity=".5"/>${star(220, 210, 46, "#06080e")}</g>`],
+  // Robux cosmetics (Progression/Catalog.luau, productId)
+  kit_galaxy: ["Galaxy Kit", "KIT", "#b48cff", () => shirt(256, 205, 1.25, "url(#galaxy)", "#e8dcff") + star(226, 190, 10, "#fff") + star(292, 236, 7, "#fff") + star(250, 250, 5, "#fff")],
+  cel_ticker: ["Ticker Tape", "CELEBRATION", LIME, () => confetti(38, 7, [LIME, MINT, GOLD, PINK, "#fff"])],
+  fx_lightning: ["Lightning", "EFFECT", "#b48cff", () => `<circle cx="256" cy="205" r="120" fill="url(#halo2)"/>${bolt(256, 205, 1.05, "#d7c4ff")}`],
+  cab_neon: ["Neon Arcade", "CABINET", PINK, () => `<rect x="146" y="96" width="220" height="220" rx="22" fill="#2a1048" stroke="${PINK}" stroke-width="8"/>${cup(256, 116, 0.82, "url(#gold)")}`],
+  wx_stars: ["Shooting Stars", "WEATHER", GOLD, () => [[200, 160, 40], [320, 240, 30], [300, 130, 22]].map(([x, y, r]) => `<line x1="${x - r * 3}" y1="${y - r * 1.6}" x2="${x}" y2="${y}" stroke="#ffe27a" stroke-width="${r / 3}" stroke-linecap="round" opacity=".5"/>${star(x, y, r, "#ffe27a")}`).join("")],
+  deco_fireworks: ["Roof Fireworks", "STADIUM", PINK, () => [[200, 170, PINK], [320, 200, LIME], [270, 120, GOLD]].map(([x, y, c]) => Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return `<line x1="${x + 16 * Math.cos(a)}" y1="${y + 16 * Math.sin(a)}" x2="${x + 62 * Math.cos(a)}" y2="${y + 62 * Math.sin(a)}" stroke="${c}" stroke-width="7" stroke-linecap="round"/>`; }).join("")).join("")],
+};
+
+function draw(key) {
+  const [label, badge, accent, art] = ITEMS[key];
+  document.getElementById("art").innerHTML = `<defs>
+      <radialGradient id="bg" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="${accent}" stop-opacity=".45"/><stop offset=".7" stop-color="#121620"/><stop offset="1" stop-color="#06080e"/></radialGradient>
+      <linearGradient id="gold" x1="0" x2="1"><stop offset="0" stop-color="#8a5a00"/><stop offset=".3" stop-color="#fff3c4"/><stop offset=".6" stop-color="#ffcd46"/><stop offset="1" stop-color="#8a5a00"/></linearGradient>
+      <linearGradient id="galaxy" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a1048"/><stop offset=".5" stop-color="#6a3fd6"/><stop offset="1" stop-color="#b48cff"/></linearGradient>
+      <radialGradient id="halo"><stop offset="0" stop-color="${GOLD}" stop-opacity=".7"/><stop offset="1" stop-color="${GOLD}" stop-opacity="0"/></radialGradient>
+      <radialGradient id="halo2"><stop offset="0" stop-color="#b48cff" stop-opacity=".7"/><stop offset="1" stop-color="#b48cff" stop-opacity="0"/></radialGradient>
+    </defs>
+    <rect width="512" height="512" fill="url(#bg)"/>
+    <circle cx="256" cy="256" r="240" fill="none" stroke="${accent}" stroke-opacity=".5" stroke-width="6"/>
+    <g transform="translate(0 30)">${art()}</g>`;
+  document.getElementById("label").textContent = label;
+  document.getElementById("label").style.fontSize = label.length > 12 ? "50px" : "64px";
+  document.getElementById("badge").innerHTML = `<span style="background:${accent}">${badge}</span>`;
+}
+window.ITEM_KEYS = Object.keys(ITEMS);
+const show = () => draw(location.hash.slice(1) || "vip");
+window.addEventListener("hashchange", show);
+show();
+</script>
+</body>
+</html>
