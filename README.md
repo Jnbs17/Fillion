@@ -102,7 +102,7 @@ src/client/                 StarterPlayerScripts.Client
     Lobby.luau              the title screen
     Hud.luau                clue card, player strip, countdown, podium
     Cabinet.luau            the trophy cabinet reveal after each clue
-    Trophy.luau             draws the seven trophies
+    Trophy.luau             draws the seven trophies (grander each tier)
     Standings.luau          the leaderboard after each clue
 tests/run.luau              tests for the matcher, data and clues
 ```

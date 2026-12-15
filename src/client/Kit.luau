@@ -12,25 +12,28 @@ local SoundService = game:GetService("SoundService")
 local Kit = {}
 
 Kit.Theme = {
-	bg = Color3.fromRGB(8, 13, 24),
-	panel = Color3.fromRGB(14, 22, 38),
-	panel2 = Color3.fromRGB(22, 33, 54),
-	line = Color3.fromRGB(46, 62, 92),
-	lime = Color3.fromRGB(212, 255, 58),
-	mint = Color3.fromRGB(110, 255, 196),
-	text = Color3.fromRGB(244, 247, 252),
-	muted = Color3.fromRGB(140, 158, 186),
-	good = Color3.fromRGB(96, 230, 140),
-	bad = Color3.fromRGB(255, 92, 102),
-	warn = Color3.fromRGB(255, 188, 66),
-	ink = Color3.fromRGB(8, 13, 24),
+	bg = Color3.fromRGB(6, 8, 14),
+	glass = Color3.fromRGB(18, 22, 32), -- frosted panels (drawn semi-transparent over a blurred world)
+	panel = Color3.fromRGB(18, 22, 32),
+	panel2 = Color3.fromRGB(30, 36, 50),
+	line = Color3.fromRGB(255, 255, 255), -- hairline borders, used very transparent
+	edge = Color3.fromRGB(58, 66, 86), -- solid dim borders and inactive bits
+	lime = Color3.fromRGB(200, 255, 46),
+	mint = Color3.fromRGB(64, 240, 190),
+	violet = Color3.fromRGB(132, 102, 255),
+	text = Color3.fromRGB(246, 248, 252),
+	muted = Color3.fromRGB(150, 160, 182),
+	good = Color3.fromRGB(61, 220, 151),
+	bad = Color3.fromRGB(255, 92, 122),
+	warn = Color3.fromRGB(255, 186, 60),
+	ink = Color3.fromRGB(6, 8, 14),
 	gold = Color3.fromRGB(255, 205, 70),
 }
 local T = Kit.Theme
 
 Kit.Fonts = {
-	display = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy),
-	heading = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold),
+	display = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.ExtraBold),
+	heading = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold),
 	body = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Medium),
 	bodyBold = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold),
 }
@@ -122,17 +125,67 @@ function Kit.text(props: { [string]: any }): TextLabel
 	return make("TextLabel", p)
 end
 
--- Rounded panel
+-- Frosted-glass panel: dark tint, hairline border, light catching the top edge.
 function Kit.panel(props: { [string]: any }): Frame
 	local p: { [string]: any } = {
-		BackgroundColor3 = T.panel,
-		BackgroundTransparency = 0.05,
+		BackgroundColor3 = T.glass,
+		BackgroundTransparency = 0.22,
 		BorderSizePixel = 0,
 	}
 	for k, v in props do
 		p[k] = v
 	end
-	return make("Frame", p, { Kit.corner(18), Kit.stroke(T.line, 1, 0.45) })
+	return make("Frame", p, {
+		Kit.corner(24),
+		Kit.stroke(T.line, 1, 0.88),
+		Kit.sheen(),
+	})
+end
+
+-- A soft top-to-bottom sheen that makes a flat panel read as glass.
+function Kit.sheen(): UIGradient
+	return make("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 175, 190)),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 0.15),
+		}),
+	})
+end
+
+-- Soft drop shadow: a few stacked, blurred-looking layers behind `target`.
+-- Put it in the same parent as the target, one ZIndex below.
+function Kit.shadow(target: GuiObject, radius: number?): Frame
+	local holder = make("Frame", {
+		Name = target.Name .. "Shadow",
+		AnchorPoint = target.AnchorPoint,
+		Position = target.Position + UDim2.fromOffset(0, 10),
+		Size = target.Size,
+		AutomaticSize = target.AutomaticSize,
+		BackgroundTransparency = 1,
+		ZIndex = target.ZIndex - 1,
+	})
+	for i, grow in { 4, 12, 24 } do
+		make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, grow, 1, grow),
+			BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 0.72 + i * 0.08,
+			BorderSizePixel = 0,
+			ZIndex = target.ZIndex - 1,
+			Parent = holder,
+		}, { Kit.corner((radius or 24) + grow / 2) })
+	end
+	return holder
+end
+
+-- Blur the 3D world behind the UI (only on this player's screen).
+local Lighting = game:GetService("Lighting")
+local blur = make("BlurEffect", { Name = "FillionBlur", Size = 0, Parent = Lighting })
+function Kit.setBlur(size: number)
+	Kit.tween(blur, 0.6, { Size = size })
 end
 
 -- Tween helper
@@ -189,37 +242,52 @@ function Kit.show(group: CanvasGroup, visible: boolean)
 	end
 end
 
--- A button with hover and press feel.
+-- A pill button with hover glow and press feel.
 function Kit.button(label: string, style: "primary" | "ghost" | "dark"): TextButton
-	local bg = if style == "primary" then T.lime elseif style == "dark" then T.panel2 else T.panel
-	local fg = if style == "primary" then T.ink else T.text
+	local primary = style == "primary"
 	local b = make("TextButton", {
 		AutoButtonColor = false,
-		BackgroundColor3 = bg,
-		BackgroundTransparency = if style == "ghost" then 0.4 else 0,
+		BackgroundColor3 = if primary then Color3.new(1, 1, 1) else T.glass,
+		BackgroundTransparency = if primary then 0 elseif style == "ghost" then 0.45 else 0.15,
 		Text = label,
-		TextColor3 = fg,
+		TextColor3 = if primary then T.ink else T.text,
 		FontFace = F.heading,
 		TextSize = 18,
 		BorderSizePixel = 0,
 	}, {
-		Kit.corner(14),
-		if style ~= "primary" then Kit.stroke(T.line, 1, 0.2) else Kit.stroke(T.lime, 0, 1),
+		Kit.corner(),
 	})
+	if primary then
+		Kit.gradient({ T.lime, T.mint }, 0).Parent = b
+	end
+	local stroke = Kit.stroke(if primary then T.lime else T.line, if primary then 2 else 1, if primary then 1 else 0.85)
+	stroke.Parent = b
 	local scale = Kit.scaleOf(b)
 	b.MouseEnter:Connect(function()
-		Kit.tween(scale, 0.15, { Scale = 1.03 })
+		Kit.tween(scale, 0.18, { Scale = 1.03 })
+		Kit.tween(stroke, 0.18, { Transparency = if primary then 0.4 else 0.5 })
 	end)
 	b.MouseLeave:Connect(function()
-		Kit.tween(scale, 0.15, { Scale = 1 })
+		Kit.tween(scale, 0.18, { Scale = 1 })
+		Kit.tween(stroke, 0.18, { Transparency = if primary then 1 else 0.85 })
 	end)
 	b.MouseButton1Down:Connect(function()
 		Kit.tween(scale, 0.08, { Scale = 0.96 })
 	end)
 	b.MouseButton1Up:Connect(function()
-		Kit.tween(scale, 0.15, { Scale = 1.03 }, Enum.EasingStyle.Back)
+		Kit.tween(scale, 0.18, { Scale = 1.03 }, Enum.EasingStyle.Back)
 	end)
 	return b
+end
+
+-- Slowly sweep a gradient across text or a frame (for titles and highlights).
+function Kit.shimmer(gradient: UIGradient, seconds: number?)
+	gradient.Offset = Vector2.new(-1, 0)
+	TweenService:Create(
+		gradient,
+		TweenInfo.new(seconds or 3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Offset = Vector2.new(1, 0) }
+	):Play()
 end
 
 -- Round avatar headshot with the player's initial underneath (shown if the picture can't load,
@@ -263,13 +331,14 @@ function Kit.chip(label: string, color: Color3, filled: boolean?): TextLabel
 		TextSize = 13,
 		TextColor3 = if filled then T.ink else color,
 		BackgroundColor3 = color,
-		BackgroundTransparency = if filled then 0 else 0.85,
+		BackgroundTransparency = if filled then 0 else 0.86,
 		AutomaticSize = Enum.AutomaticSize.XY,
 		TextWrapped = false,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 	Kit.corner().Parent = chip
-	Kit.pad(5, 12).Parent = chip
+	Kit.stroke(color, 1, if filled then 1 else 0.6).Parent = chip
+	Kit.pad(6, 12).Parent = chip
 	return chip
 end
 
